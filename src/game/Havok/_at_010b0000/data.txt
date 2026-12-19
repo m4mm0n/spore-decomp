@@ -1,0 +1,4 @@
+014a24a4 g_hkKeycodeSeeds
+013f8b98 g_hkKeycodeString
+013f8ba8 g_hkKeycodeHash
+015ba0d8 g_hkComponentNames

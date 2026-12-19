@@ -12,6 +12,7 @@ void glyph_AddPoint(GlyphClass*, int, int, unsigned char);  // 0x008b0320
 struct GlyphClass;
 void glyph_StartLine(GlyphClass*, int, int);  // 0x008b0440
 int util_FixMul(int, int);  // 0x008d1590
+int util_FixDiv(unsigned, unsigned);  // 0x008d16d0
 struct GlyphClass;
 struct GlyphClass;
 
@@ -318,6 +319,64 @@ static int ATOI(const uint8* p)
     return r;
 }
 
+// @ 0x008b6a70
+extern "C" int ATOFixed(const uint8* p, int exponent)
+{
+    int ipart = 0;
+    uint8 c;
+    for (;;) {
+        c = *p;
+        if (c >= '0' && c <= '9')
+            break;
+        if (c == '-')
+            break;
+        if (c == '.')
+            break;
+        ++p;
+    }
+    if (c == '-')
+        ++p;
+    uint8 d = *p;
+    while (d >= '0' && d <= '9') {
+        ipart = (d - '0') + ipart * 10;
+        d = *++p;
+    }
+    int result = ipart << 16;
+    if (*p == '.') {
+        int frac = 0;
+        int scale = 1;
+        uint8 f = p[1];
+        ++p;
+        while (f >= '0' && f <= '9') {
+            if (scale < 100000000) {
+                scale *= 10;
+                frac = (f - '0') + frac * 10;
+            }
+            f = p[1];
+            ++p;
+        }
+        int e;
+        if (*p == 'E' || *p == 'e')
+            e = ATOI(p + 1);
+        else
+            e = 0;
+        e += exponent;
+        for (; e > 0; --e)
+            frac *= 10;
+        if (e < 0) {
+            e = -e;
+            do {
+                scale *= 10;
+                --e;
+            } while (e != 0);
+        }
+        result += util_FixDiv((unsigned)frac, (unsigned)scale);
+    }
+    if (c == '-')
+        result = -result;
+    return result;
+}
+
 static inline unsigned HexDigitValue(uint8 c, unsigned dflt)
 {
     if ((uint8)(c - '0') <= 9)
@@ -566,6 +625,35 @@ static int TransformData(T1Class* ctx, uint8* base, int length, int which)
         ctx->len = DecryptData(base + skip, length - skip) + ctx->off;
     }
     return 0;
+}
+
+// Adobe standard-encoding name entry (0x014338c8, 16 bytes): three int16 codes then the name pointer
+// at +0xc. The slice's g_psNameTable is the start of this table; g_t1NameTable above is the same
+// table viewed from its name-pointer field (0x014338d4).
+struct T1PSNameEntry_s008b6f90 {
+    int16 code0;
+    int16 code2;
+    int16 code4;
+    uint8  mReserved06[6];
+    const char* name;
+};
+extern "C" T1PSNameEntry_s008b6f90 g_psNameTable[]; // 0x014338c8
+
+// @ 0x008b6f90
+extern "C" uint32 tsi_PSNameToAppleCode(uint8* name, uint16* code, uint16* a, uint16* b)
+{
+    uint16 r = 0xffff;
+    *code = r;
+    for (uint32 i = 0; i < 0x120; ++i) {
+        if (strcmp(g_psNameTable[i].name, reinterpret_cast<const char*>(name)) == 0) {
+            const T1PSNameEntry_s008b6f90* e = &g_psNameTable[i];
+            *code = (uint16)e->code2;
+            *a = (uint16)e->code4;
+            *b = (uint16)i;
+            return (uint32)(uint16)e->code0;
+        }
+    }
+    return 0xffff;
 }
 
 // @ 0x008b71a0
@@ -1050,6 +1138,66 @@ extern "C" uint16 tsi_T1CodeToGlyphIndex(T1Class* t, int16 code)
     return ret;
 }
 
+GlyphClass* New_EmptyGlyph(tsiMemObject* mem, int16 a, int16 b, int16 c);        // 0x008b0480
+
+// @ 0x008b8230
+extern "C" void* tsi_T1GetGlyphByIndex(T1Class* t, uint16 idx, int16* outX, int16* outW, int p5, int p6)
+{
+    int16 numGlyphs = t->numGlyphs;
+    GlyphClass* g = New_EmptyGlyph(t->mem, 0, 0, 0);
+    t->glyph = g;
+    g->f34 = 3;
+    t->sp = 0;
+    if (idx < (uint16)numGlyphs) {
+        uint8* cs = reinterpret_cast<uint8**>(t->charStringOffsets)[idx];
+        if (cs != 0) {
+            int16 n = (int16)backwardsATOI(cs - 5);
+            int16 cb = t->charBase;
+            int len = (int)n - (int)cb;
+            t->curX = 0;
+            t->curY = 0;
+            t->inFlex = 0;
+            if (p5 == 0) {
+                p5 = 0;
+                p6 = 0;
+            }
+            Type1BuildChar(t, cs + cb, len, 0, reinterpret_cast<T1Outline*>(p5), p6);
+            glyph_CloseContour(t->glyph);
+        }
+    }
+    g = t->glyph;
+    int16* yPts = g->yPts;
+    int16* xPts = g->xPts;
+    int c = g->contour;
+    yPts[c] = 0;
+    xPts[c] = 0;
+    yPts[c + 1] = (int16)t->wy;
+    xPts[c + 1] = (int16)t->wx;
+    *outX = (int16)t->wx;
+    int x0 = xPts[c];
+    int x1 = xPts[c + 1];
+    int mid = (x0 + x1) >> 1;
+    int maxY = (uint16)yPts[0];
+    int i = 1;
+    if (c > 1) {
+        do {
+            int16 v = yPts[i];
+            if ((int16)maxY < v)
+                maxY = (uint16)v;
+            ++i;
+        } while (i < c);
+    }
+    int16 em = (int16)t->mReserved1e0[0];
+    yPts[c + 2] = (int16)(maxY + em / 10);
+    xPts[c + 2] = (int16)mid;
+    yPts[c + 3] = (int16)(yPts[c + 2] - em);
+    xPts[c + 3] = (int16)mid;
+    *outW = em;
+    t->glyph = 0;
+    FlipContourDirection(g);
+    return g;
+}
+
 // @ 0x008b83d0
 extern "C" int tsi_T1GetArray(T1Class* t, const char* name, int maxcount, int* out)
 {
@@ -1309,6 +1457,166 @@ extern "C" char* GetT1NameProperty(T1Class* t, int unused, int16 kind)
     }
     out[k] = 0;
     return out;
+}
+
+// Metrics field view of T1Class used by BuildMetricsEtc. t1.cpp's T1Class places a padding dword
+// at +0xd4 where the T1 engine keeps WeightVector, while this stand-in keeps the engine's own
+// field offsets (weights at +0xd4, blueValues at +0x114, BlueValues count at +0x14c).
+struct T1Class_s008b8890 {
+    uint8  mReserved00[0xd0];
+    int32  m_d0;                  // 0x0d0
+    int32  weights[16];           // 0x0d4
+    int32  blueValues[14];        // 0x114
+    int32  m_14c;                 // 0x14c
+    int32  m_150;                 // 0x150
+    int32  m_154;                 // 0x154
+    int32  m_158;                 // 0x158
+    int32  stemSnapH[12];         // 0x15c
+    int32  m_18c;                 // 0x18c
+    int32  stemSnapV[12];         // 0x190
+    int32  m_1c0;                 // 0x1c0
+    int32  m_1c4;                 // 0x1c4
+    int32  m_1c8;                 // 0x1c8
+    uint8  mReserved1cc[0x14];    // 0x1cc (glyph, sbx, sby, wx, wy)
+    int32  m_1e0, m_1e4, m_1e8, m_1ec, m_1f0, m_1f4, m_1f8, m_1fc, m_200; // 0x1e0..0x200
+    uint8  mReserved204[0x10];    // 0x204 (m204, m208, m20c, m210)
+    int32  m_214;                 // 0x214
+};
+
+// @ 0x008b8890
+extern "C" void BuildMetricsEtc(T1Class* t)
+{
+    T1Class_s008b8890* m = reinterpret_cast<T1Class_s008b8890*>(t);
+    int bbox[4];
+    int16 s;
+    int v;
+    char* p;
+
+    m->m_d0 = 0;
+    t->numMasters = tsi_T1GetFixedArray(t, "/WeightVector", 0x10, m->weights);
+    m->m_14c = tsi_T1GetArray(t, "/BlueValues", 0xe, m->blueValues);
+
+    s = 1;
+    p = tsi_T1Find(t, "/BlueFuzz ", 0, t->limit);
+    if (p != 0)
+        s = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_150 = s;
+
+    v = 0xb35;
+    p = tsi_T1Find(t, "/BlueScale ", 0, t->limit);
+    if (p != 0)
+        v = ATOFixed(reinterpret_cast<const uint8*>(p), 0);
+    m->m_158 = v;
+
+    s = 7;
+    p = tsi_T1Find(t, "/BlueShift ", 0, t->limit);
+    if (p != 0)
+        s = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_154 = s;
+
+    m->m_18c = tsi_T1GetArray(t, "/StemSnapH", 0xc, m->stemSnapH);
+    m->m_1c0 = tsi_T1GetArray(t, "/StemSnapV", 0xc, m->stemSnapV);
+
+    s = 0;
+    p = tsi_T1Find(t, "/StdHW ", 0, t->limit);
+    if (p != 0)
+        s = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1c4 = s;
+
+    s = 0;
+    p = tsi_T1Find(t, "/StdVW ", 0, t->limit);
+    if (p != 0)
+        s = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1c8 = s;
+
+    v = 0x3e8;
+    p = tsi_T1Find(t, "/em ", 0, t->limit);
+    if (p != 0)
+        v = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1e0 = v;
+    m->m_1e4 = 0;
+
+    v = 0x7fff;
+    p = tsi_T1Find(t, "/ascent ", 0, t->limit);
+    if (p != 0)
+        v = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1e8 = v;
+
+    v = -0x7fff;
+    p = tsi_T1Find(t, "/descent ", 0, t->limit);
+    if (p != 0)
+        v = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1ec = -v;
+
+    v = 0;
+    p = tsi_T1Find(t, "/UnderlinePosition ", 0, t->limit);
+    if (p != 0)
+        v = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_1fc = v;
+
+    v = 0;
+    p = tsi_T1Find(t, "/UnderlineThickness ", 0, t->limit);
+    if (p != 0)
+        v = ATOI(reinterpret_cast<const uint8*>(p));
+    m->m_200 = v;
+
+    GetT1FontMatrix(t);
+
+    v = 0;
+    p = tsi_T1Find(t, "/ItalicAngle ", 0, t->limit);
+    if (p != 0)
+        v = ATOFixed(reinterpret_cast<const uint8*>(p), 0);
+    m->m_1f8 = v;
+
+    v = 0;
+    p = tsi_T1Find(t, "/isFixedPitch ", 0, t->limit);
+    if (p != 0)
+        v = (*p == 't');
+    m->m_214 = v;
+
+    if (m->m_1e8 == 0x7fff || m->m_1ec == 0x7fff) {
+        if (tsi_T1GetArray_2(t, "/FontBBox", 4, bbox) == 4) {
+            if (m->m_1e8 == 0x7fff)
+                m->m_1e8 = bbox[3];
+            if (m->m_1ec == 0x7fff)
+                m->m_1ec = bbox[1];
+        }
+    }
+
+    if (m->m_1e8 == 0x7fff) {
+        int16 code = (int16)tsi_T1CodeToGlyphIndex(t, 0x66);
+        if (code != 0) {
+            int16 gx, gw;
+            void* g = tsi_T1GetGlyphByIndex(t, (uint16)code, &gx, &gw, 0, -1);
+            if (g != 0) {
+                m->m_1e8 = GetGlyphYMax(static_cast<GlyphClass*>(g));
+                Delete_GlyphClass(static_cast<GlyphClass*>(g));
+            }
+        }
+    }
+
+    if (m->m_1ec == 0x7fff) {
+        int16 code = (int16)tsi_T1CodeToGlyphIndex(t, 0x67);
+        if (code != 0) {
+            int16 gx, gw;
+            void* g = tsi_T1GetGlyphByIndex(t, (uint16)code, &gx, &gw, 0, -1);
+            if (g != 0) {
+                m->m_1ec = GetGlyphYMin(static_cast<GlyphClass*>(g));
+                Delete_GlyphClass(static_cast<GlyphClass*>(g));
+            }
+        }
+    }
+
+    m->m_1f4 = m->m_1e0;
+    m->m_1e4 = 0x20;
+    if (m->m_1e8 == 0x7fff)
+        m->m_1e8 = 0x2ee;
+    if (m->m_1ec == 0x7fff)
+        m->m_1ec = 0xffffff06;
+    v = m->m_1e0 - m->m_1e8 + m->m_1ec;
+    m->m_1f0 = v;
+    if (v < 0)
+        m->m_1f0 = 0;
 }
 
 // @ 0x008b8c80

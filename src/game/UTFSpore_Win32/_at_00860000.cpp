@@ -82,7 +82,7 @@ static int largest_input_value(struct jpeg_decompress_struct* cinfo, int ci, int
 #ifndef NULL
 #define NULL 0
 #endif
-extern "C" void FUN_008668f0(void* p, int n);           // jzero_far
+extern "C" void FUN_008668f0(int a4, int a8);           // jzero_far
 struct jpeg_decompress_struct_s0086_5150 {
     struct jpeg_error_mgr*  err;       // 0x00
     struct jpeg_memory_mgr* mem;       // 0x04
@@ -586,7 +586,7 @@ void FUN_00865150(struct jpeg_decompress_struct_s0086_5150* cinfo, u8** input_bu
     do {
         int ci;
 
-        FUN_008668f0(*output_buf, width);
+        FUN_008668f0((int)*output_buf, width);
         ci = 0;
         if (comps > 0) {
             short** errp = fserrors;
@@ -1277,6 +1277,61 @@ void FUN_00866580(Obj* self)
     return;
 }
 
+// @ 0x008665b0
+void FUN_008665b0(Obj* self, int param_2)
+{
+    Ctx* c;
+    int iVar4;
+
+    c = self->ctx;
+    if (self->f58 != 0) {
+        self->f58 = 2;
+    }
+    if (param_2 == 0) {
+        if (self->f58 == 2) {
+            c->f04 = (void*)&FUN_00866220;
+        } else {
+            c->f04 = (void*)&FUN_00866160;
+        }
+        c->f08 = (void*)NoOp;
+        iVar4 = self->f84;
+        if (iVar4 < 1) {
+            *(int*)((char*)self->m00 + 0x14) = 0x37;
+            *(int*)((char*)self->m00 + 0x18) = 1;
+            ((void(__cdecl*)(void*))self->m00[0])(self);
+        }
+        if (0x100 < iVar4) {
+            *(int*)((char*)self->m00 + 0x14) = 0x38;
+            *(int*)((char*)self->m00 + 0x18) = 0x100;
+            ((void(__cdecl*)(void*))self->m00[0])(self);
+        }
+        if (self->f58 == 2) {
+            iVar4 = (self->f70 + 2) * 6;
+            if (c->f20 == 0) {
+                c->f20 = (int*)((AFn)self->alloc[1])(self, 1, iVar4);
+            }
+            FUN_008668f0((int)c->f20, iVar4);
+            if (c->f28 == 0) {
+                FUN_008664e0(self);
+            }
+            c->f24 = 0;
+        }
+    } else {
+        c->f04 = (void*)&FUN_008654f0;
+        c->f08 = (void*)&FUN_00866580;
+        c->f1c = 1;
+    }
+    if (c->f1c != 0) {
+        iVar4 = 0;
+        do {
+            FUN_008668f0((int)(void*)c->f18[iVar4], 0x1000);
+            iVar4 = iVar4 + 1;
+        } while (iVar4 < 0x20);
+        c->f1c = 0;
+    }
+    return;
+}
+
 // @ 0x008666e0
 void FUN_008666e0(Obj* self)
 {
@@ -1332,6 +1387,17 @@ extern "C" void FUN_00866700(Obj* self) throw(...)
         FUN_008664e0(self);
         return;
     }
+    return;
+}
+
+// @ 0x008668f0
+extern "C" void __cdecl FUN_008668f0(int a4, int a8)
+{
+    int t1000;
+    int t1001;
+    t1000 = (int)((int)(a8));
+    t1001 = (int)((int)(a4));
+    memset((void*)(unsigned int)(t1001), 0, (unsigned int)(t1000));
     return;
 }
 
@@ -1394,6 +1460,85 @@ uint32_t crc32_little(uint32_t crc, const uint8_t* buf, uint32_t len)
         len--;
     }
     return ~c;
+}
+
+// @ 0x0086a8c0
+int png_sig_cmp(png_bytep sig, unsigned start, unsigned num_to_check)
+{
+    unsigned char png_signature[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    if (num_to_check > 8)
+        num_to_check = 8;
+    else if (num_to_check < 1)
+        return (-1);
+
+    if (start > 7)
+        return (-1);
+
+    if (start + num_to_check > 8)
+        num_to_check = 8 - start;
+
+    return ((int)(memcmp(&sig[start], &png_signature[start], num_to_check)));
+}
+
+// @ 0x0086b400
+extern "C" int __cdecl FUN_0086b400(int a4, int a8)
+{
+    int t1000;
+    unsigned char t3;
+    int t1001;
+    int t1002;
+    if ((int)(a4) != (int)0) {
+        t1000 = (int)((int)(a8));
+        if (t1000 != (int)0) {
+            t3 = (unsigned char)((unsigned char)*(unsigned char*)((char*)(t1000) + 8) & (unsigned char)128);
+            if (t3 != (unsigned char)0) {
+                if ((unsigned char)*(unsigned char*)((char*)(t1000) + 120) == (unsigned char)1) {
+                    t1001 = (int)(*(int*)((char*)(t1000) + 112));
+                    return (int)(t1001);
+                }
+            }
+        }
+    }
+    t1002 = (int)((int)0);
+    return (int)(t1002);
+}
+
+// @ 0x0086b430
+extern "C" int __cdecl FUN_0086b430(int a4, int a8, int a12, int a16)
+{
+    int t1000;
+    int t1001;
+    int t1002;
+    int t1003;
+    int t1004;
+    int t1005;
+    int t1006;
+    int t1007;
+    if ((int)(a4) != (int)0) {
+        t1000 = (int)((int)(a8));
+        if (t1000 != (int)0) {
+            if ((int)*(int*)((char*)(t1000) + 48) > (int)0) {
+                t1001 = (int)((int)(a12));
+                if (t1001 != (int)0) {
+                    t1002 = (int)(*(int*)((char*)(t1000) + 56));
+                    *(int*)((char*)(t1001)) = (int)(t1002);
+                }
+                t1003 = (int)((int)(a16));
+                if (t1003 != (int)0) {
+                    t1004 = (int)(*(int*)((char*)(t1000) + 48));
+                    *(int*)((char*)(t1003)) = (int)(t1004);
+                }
+                t1005 = (int)(*(int*)((char*)(t1000) + 48));
+                return (int)(t1005);
+            }
+        }
+    }
+    t1006 = (int)((int)(a16));
+    if (t1006 != (int)0) {
+        *(int*)((char*)(t1006)) = (int)((int)0);
+    }
+    t1007 = (int)((int)0);
+    return (int)(t1007);
 }
 
 // @ 0x0086d710

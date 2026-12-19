@@ -5,6 +5,10 @@
 #include "game/types.h"
 #include "hkVector4.h"
 #include <math.h>
+#include <string.h>
+#include <time.h>
+extern "C" void _ReadWriteBarrier(void);       // 0x010bfeb0 constructor
+#pragma intrinsic(_ReadWriteBarrier)
 void _hkPoweredChain_RestoreVelocityValue(int, int, unsigned char const*, float*);  // 0x010aed40
 class hkVector8;
 struct hkPoweredChainSolverInfo;
@@ -861,6 +865,37 @@ extern "C" void hkPoweredChain_BuildConstraintMatrixAndLuDecomposition( int numC
     }
 }
 
+// @ 0x010b17a0
+extern "C" void hkPoweredChain_UpdateLuDecomposition_s010b_17a0(
+    int numConstraints, int numToProcess, hkPoweredChainMotorInfo* motorInfos,
+    hkPoweredChainConstraintMatrices* matrices)
+{
+    int start = numConstraints - 1;
+    if (start < 0)
+        start = 0;
+
+    hkMatrix6 prevOffDiagonal;
+    hkMatrix6* prevOffDiagonalPtr;
+    if (start == 0) {
+        prevOffDiagonal.setZero();
+        prevOffDiagonalPtr = &prevOffDiagonal;
+    } else {
+        const hkMatrix6& src = matrices[start - 1].m_m4;
+        prevOffDiagonal.m_m[0][0] = src.m_m[0][0];
+        prevOffDiagonal.m_m[0][1] = src.m_m[0][1];
+        prevOffDiagonal.m_m[1][0] = src.m_m[1][0];
+        prevOffDiagonal.m_m[1][1] = src.m_m[1][1];
+        prevOffDiagonalPtr = &matrices[start - 1].m_m2;
+    }
+
+    for (int i = start; i < numToProcess; i++) {
+        hkBool_s010b_0b50 notLast;
+        notLast.m_bool = (i != numToProcess - 1) ? 1 : 0;
+        hkPoweredChain_ComputeConstraintMatrixLuDecomposition_ForOneRow(
+            notLast, &matrices[i], &motorInfos[i], &prevOffDiagonal, &prevOffDiagonalPtr);
+    }
+}
+
 // @ 0x010b1bf0
 extern "C" void hkPoweredChainBuildJacobian(const hkPoweredChainBuildJacobianSpec* spec, int* out)
 {
@@ -1625,4 +1660,196 @@ extern "C" void hkSolver_solveJacobianSchemas_010b48b0(hkSolverInfo_s010b_48b0& 
         }
     }
     }
+}
+
+// Havok keycode globals (retail addresses recorded in data.txt).
+extern "C" const hkUint32 g_hkKeycodeSeeds[3];   // 0x014a24a4
+extern "C" char g_hkKeycodeString[];             // 0x013f8b98
+extern "C" hkUint32 g_hkKeycodeHash;             // 0x013f8ba8
+extern "C" const char* const g_hkComponentNames[]; // 0x015ba0d8
+void hkErrorMessage(const char* msg);            // 0x0107edb0
+
+// Pointer to the first '.' of the string, or 0 when the terminating NUL comes first.
+static const char* hkFindDot_s010bf_be0(const char* p)
+{
+    char c = *p;
+    if (c == '.')
+        return p;
+    for (;;)
+    {
+        if (c == 0)
+            return 0;
+        c = p[1];
+        ++p;
+        if (c == '.')
+            return p;
+    }
+}
+
+// @ 0x010bfbe0
+bool hkSolverCheckKeycode(int component)
+{
+    static const char kPrefix[] = "The following component is not enabled in Havok Prime:\n\n\t\t";
+    hkUint8 timeLimited = (hkUint8)((g_hkKeycodeHash >> 31) & 1);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        hkUint32 seed = g_hkKeycodeSeeds[i];
+        const char* firstDot = hkFindDot_s010bf_be0(g_hkKeycodeString);
+        if (firstDot == 0)
+            break;
+
+        if (strstr(firstDot, "Prime") != 0 && component != 0)
+        {
+            char msg[256];
+            msg[0] = '\0';
+            size_t n = strlen(kPrefix);
+            size_t room = 0xfe - strlen(msg);
+            strncat(msg, kPrefix, (n < room) ? n : room);
+            n = strlen(kPrefix);
+            room = 0xfe - strlen(msg);
+            strncat(msg, g_hkComponentNames[component], (n < room) ? n : room);
+            hkErrorMessage(msg);
+        }
+
+        const char* secondDot = hkFindDot_s010bf_be0(firstDot + 1);
+        if (secondDot == 0)
+            break;
+        const char* p = secondDot + 1;
+
+        bool accepted = false;
+        if (!timeLimited)
+        {
+            hkUint32 h = 0;
+            char c = *p;
+            if (c != 0)
+            {
+                do
+                {
+                    c = p[1];
+                    h = h * 0x17 + (hkUint32)(int)c;
+                    ++p;
+                } while (c != 0);
+            }
+            accepted = ((int)g_hkKeycodeHash == (int)((h ^ seed) & 0x7fffffff));
+        }
+        else
+        {
+            int expiry = (int)((g_hkKeycodeHash & 0x7fffffff) ^ seed);
+            int now = (int)time(0);
+            accepted = (expiry > now) && (expiry - now < 0xed4e00);
+        }
+
+        if (accepted)
+        {
+            if (component != 0 && i == 2)
+            {
+                hkErrorMessage("Product mismatch: Prime keyvalue detected in non prime keycode.\nPlease check your keycode or contact your Havok Account Manager.");
+                return false;
+            }
+            return true;
+        }
+    }
+    hkErrorMessage("Havok Physics evaluation key has expired or is invalid.\nPlease contact Havok.com for an extension.\nNo simulation possible.");
+    return false;
+}
+
+// ---- items of slice s010bfbe0 begin (stand-ins for the hkConvexTranslateShape ctor at 0x010bfeb0) ----
+// The canonical headers under src/game/include declare addReference() out of line; retail inlines it, so the
+// Havok 3.1 hierarchy is re-stated here with stand-in names.  Field offsets match the retail 32-bit layout.
+class hkBool_s010bf_feb0 {
+public:
+    hkBool_s010bf_feb0() {}
+    hkBool_s010bf_feb0(bool b) : m_bool(b ? 1 : 0) {}
+    operator bool() const { return m_bool != 0; }
+private:
+    char m_bool;
+};
+class __declspec(align(16)) hkVector4_s010bf_feb0 {
+public:
+    hkReal x, y, z, w;
+    __forceinline hkVector4_s010bf_feb0& operator=(const hkVector4_s010bf_feb0& o) {
+        x = o.x; y = o.y; z = o.z; w = o.w; return *this;
+    }
+};
+class hkStatisticsCollector_s010bf_feb0
+{
+public:
+    virtual void beginObject(const char*, int, const void*);
+    virtual void addArray(const char*, int, const void*, int, int);
+    virtual void addReferencedObject(const char*, int, const void*);
+    virtual void endObject();
+};
+class hkBaseObject_s010bf_feb0
+{
+public:
+    virtual ~hkBaseObject_s010bf_feb0() {}
+};
+class hkReferencedObject_s010bf_feb0 : public hkBaseObject_s010bf_feb0
+{
+public:
+    virtual ~hkReferencedObject_s010bf_feb0() {}
+    virtual void calcStatistics(hkStatisticsCollector_s010bf_feb0*) const {}
+    void addReference() { if (m_memSizeAndFlags != 0) ++m_referenceCount; }
+    static void* operator new(unsigned int);
+    static void operator delete(void*);
+    hkUint16 m_memSizeAndFlags;                   // +0x04
+    hkUint16 m_referenceCount;                    // +0x06
+protected:
+    hkReferencedObject_s010bf_feb0() : m_referenceCount(1) {}
+};
+class hkShape_s010bf_feb0 : public hkReferencedObject_s010bf_feb0
+{
+public:
+    virtual int getType() const;
+    virtual void getAabb(const struct hkTransform_s010bf_feb0&, float, struct hkAabb_s010bf_feb0&) const;
+    virtual float getMaximumProjection(const hkVector4_s010bf_feb0&) const;
+    virtual hkBool_s010bf_feb0 castRay(const void*, void*) const;
+    virtual void castRayWithCollector();
+    hkShape_s010bf_feb0() : m_userData(0) {}
+    int m_userData;                               // +0x08
+};
+class hkSphereRepShape_s010bf_feb0 : public hkShape_s010bf_feb0
+{
+public:
+    virtual void getCollisionSpheresInfo(void*) const;
+    virtual const void* getCollisionSpheres(void*) const;
+};
+class hkConvexShape_s010bf_feb0 : public hkSphereRepShape_s010bf_feb0
+{
+public:
+    virtual void getSupportingVertex(const hkVector4_s010bf_feb0&, hkVector4_s010bf_feb0&) const;
+    virtual void convertVertexIdsToVertices(const hkUint16*, int, hkVector4_s010bf_feb0*) const;
+    virtual void getFirstVertex(hkVector4_s010bf_feb0&) const;
+    hkConvexShape_s010bf_feb0() {}
+    explicit hkConvexShape_s010bf_feb0(float radius) : m_radius(radius) {}
+    float m_radius;                               // +0x0c
+};
+class hkConvexTranslateShape_s010bf_feb0 : public hkConvexShape_s010bf_feb0
+{
+public:
+    hkConvexTranslateShape_s010bf_feb0(const hkConvexShape_s010bf_feb0* childShape, const hkVector4_s010bf_feb0& translation);
+    virtual ~hkConvexTranslateShape_s010bf_feb0();
+    static void operator delete(void*);
+    hkConvexShape_s010bf_feb0* m_childShape;      // +0x10
+    hkUint32 m_pad14[3];                          // +0x14..+0x1f
+    hkVector4_s010bf_feb0 m_translation;         // +0x20 (w forced to 0)
+};
+// ---- items of slice s010bfbe0 end
+
+// @ 0x010bfeb0
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+hkConvexTranslateShape_s010bf_feb0::hkConvexTranslateShape_s010bf_feb0(
+    const hkConvexShape_s010bf_feb0* childShape, const hkVector4_s010bf_feb0& translation)
+    : hkConvexShape_s010bf_feb0(childShape->m_radius),
+      m_childShape(const_cast<hkConvexShape_s010bf_feb0*>(childShape))
+{
+    m_userData = 0;
+    hkUint32* d = (hkUint32*)&m_translation;
+    const hkUint32* s = (const hkUint32*)&translation;
+    d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3];
+    ((hkUint32*)&m_translation.w)[0] = 0;          // the w copy is overwritten with 0
+    _ReadWriteBarrier();
+    m_childShape->addReference();
 }
