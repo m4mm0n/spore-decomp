@@ -6175,7 +6175,12 @@ __declspec(noinline) void __cdecl PromoteHeap(Vec3* heap, s32 size, s32 hole, Ve
   while (hole > size) {
     Vec3* p = &heap[parent];
     float x = origin.x - value.x, y = origin.y - value.y, z = origin.z - value.z;
-    float dy = origin.y - p->y, dz = origin.z - p->z, dx = origin.x - p->x;
+    float dy = origin.y;
+    float dz = origin.z;
+    float dx = origin.x;
+    dx -= p->x;
+    dy -= p->y;
+    dz -= p->z;
     if (!(x*x + y*y + z*z > dx*dx + dz*dz + dy*dy))
       break;
     heap[hole] = *p;
