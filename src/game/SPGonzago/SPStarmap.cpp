@@ -2097,7 +2097,6 @@ struct FloatVector_s01045c80 {                              // eastl::vector<flo
     }
 };
 extern "C" void FUN_01043d10(const float* from, const float* to, float step, FloatVector_s01045c80* points);   // 0x01043d10
-extern const float kPointOne;                               // 0x01488874
 
 __forceinline float Lerp_s01045c80(float from, float to, float t) { return from + (to - from) * t; }
 
@@ -2123,7 +2122,7 @@ void cStarMap::FilterHelperTravelTrail(int filter)
         const float alpha = fade + 0.5f;
                     line->SetVertices(4, &alpha, 1);
                     FloatVector_s01045c80 points;
-                    FUN_01043d10(((SP::cCivData_s0104_4360*)star)->GetCityPosition(), ((SP::cCivData_s0104_4360*)next)->GetCityPosition(), kPointOne, &points);
+                    FUN_01043d10(((SP::cCivData_s0104_4360*)star)->GetCityPosition(), ((SP::cCivData_s0104_4360*)next)->GetCityPosition(), 0.1f, &points);
                     line->SetVertices(0xd, points.mpBegin, (int)(points.mpEnd - points.mpBegin));
                 }
             }
