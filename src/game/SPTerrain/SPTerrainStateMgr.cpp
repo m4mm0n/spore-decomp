@@ -275,8 +275,15 @@ struct ColorRGB_00fbb1a0 {
     ColorRGB_00fbb1a0(float rr, float gg, float bb) : r(rr), g(gg), b(bb) {}
     ColorRGB_00fbb1a0(const ColorRGB_00fbb1a0& o) : r(o.r), g(o.g), b(o.b) {}
 };
+struct HeightImage_00fbb1a0 { uint8_t pad00[0x10]; const uint16_t* mpHeights; };   // +0x10: 6 x 512 x 512 samples
+struct HeightMap_00fbb1a0 { uint8_t pad00[8]; HeightImage_00fbb1a0* mpImage; };     // +0x08
+struct TerrainSphere_00fbb1a0 {
+    virtual void v00(); virtual void v04(); virtual void v08();
+    virtual HeightMap_00fbb1a0* v0c();                          // +0x0c
+};
 struct PlanetColor_s00fbb1a0 {
-    uint8_t pad00[8];
+    TerrainSphere_00fbb1a0* mpTerrainSphere;                    // +0x00
+    uint8_t pad04[4];
     float mTerrainType;                                         // +0x08
     float mDeadTerrainType;                                     // +0x0c
     float f10;                                                  // +0x10
@@ -306,16 +313,19 @@ struct PlanetColor_s00fbb1a0 {
     SP::cImageData32* mpLatitudeControlRamp;                    // +0x340
     uint8_t pad344[0x50c - 0x344];
     float mRamp[10][4];                                         // +0x50c
+    uint8_t pad5ac[0x628 - 0x5ac];
     float mPct[101];                                            // +0x628
     uint8_t b7bc;                                               // +0x7bc
-    uint8_t pad7bd[0x940 - 0x7bd];
-    float mPrev[96];                                            // +0x940
-    float mGrid[96];                                            // +0xac0
+    uint8_t pad7bd[0x7c0 - 0x7bd];
+    float mBlockMin[6][4][4];                                         // +0x7c0 lowest height in each block
+    float mBlockMax[6][4][4];                                         // +0x940 highest height in each block
+    float mBlockLand[6][4][4];                                        // +0xac0 share of each block above the 80th percentile
 
     void BuildHeightHistogram();                                // 0x00fbb1a0
     bool ExportRampTexture();                                   // 0x00fbb8b0
     bool ExportRampTextureEx();                                 // 0x00fbbc00
-    void InitHistogramBuf(void* buf);                           // 0x00fbafa0
+    void CountHeights(unsigned int* counts);                    // 0x00fbafa0
+    const uint16_t* GetHeights() { return mpTerrainSphere->v0c()->mpImage->mpHeights; }
 };
 
 
@@ -1555,210 +1565,90 @@ void TerrainMgr::SetScaleB(int idx)
     }
 }
 
+static __forceinline float LowerOf(float a, float b) { return a < b ? a : b; }
+static __forceinline float HigherOf(float a, float b) { return a > b ? a : b; }
+
+// Histogram of the 16-bit height map (six 512x512 faces), and the height range of each 128x128 block.
+// @ 0x00fbafa0
+void PlanetColor_s00fbb1a0::CountHeights(unsigned int* counts)
+{
+    if (((unsigned int)counts & 15) == 0) {
+        __m128* p = (__m128*)counts;
+        for (int i = 0; i < 0x4000; ++i)
+            p[i] = _mm_setzero_ps();
+    } else {
+        for (int i = 0; i < 0x10000; ++i)
+            counts[i] = 0;
+    }
+
+    const uint16_t* block = GetHeights();
+    for (int face = 0; face < 6; ++face) {
+        for (int blockY = 0; blockY < 4; ++blockY) {
+            for (int blockX = 0; blockX < 4; ++blockX) {
+                mBlockMin[face][blockY][blockX] = 65535.0f;
+                mBlockMax[face][blockY][blockX] = 0.0f;
+                for (int y = 0; y < 128; ++y) {
+                    for (int x = 0; x < 128; ++x) {
+                        mBlockMin[face][blockY][blockX] = LowerOf((float)block[y * 512 + x], mBlockMin[face][blockY][blockX]);
+                        mBlockMax[face][blockY][blockX] = HigherOf((float)block[y * 512 + x], mBlockMax[face][blockY][blockX]);
+                        ++counts[block[y * 512 + x]];
+                    }
+                }
+                block += 128;
+            }
+            block += 512 * 127;
+        }
+    }
+}
+
 // @ 0x00fbb1a0
 void PlanetColor_s00fbb1a0::BuildHeightHistogram()
 {
-    unsigned int* buf = (unsigned int*)SpNew_00fbb1a0(0x40000, 0x10, 0, "Terrain/Histogram", 0, 0, 0, 0);
-    InitHistogramBuf(buf);
+    unsigned int* counts = (unsigned int*)SpNew_00fbb1a0(0x10000 * sizeof(unsigned int), 0x10, 0, "Terrain/Histogram", 0, 0, 0, 0);
+    CountHeights(counts);
 
-    this->f10 = 0.0f;
-    this->f14 = 1.0f;
+    f10 = 0.0f;
+    f14 = 1.0f;
 
-    float* pfVar8 = &this->mPct[1];
-    float* pfVar7 = &this->mPct[0];
-    int local14 = 0;
-    int* pi = (int*)((char*)buf + 8);
-    int i = 2;
-    unsigned int uVar12 = 0;
-    do {
-        int idx;
-        float fv, h, fi, lo;
-        idx = i - 2;
-        local14 += pi[-2];
-        fv = (float)(unsigned int)local14;
-        if (local14 < 0) fv = fv + 4294967296.0f;
-        fv = fv * 6.357829e-07f;
-        if (pi[-2] == 0 && fv == 0.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            this->f10 = h * 1.5259022e-05f;
-        } else if (pi[-2] == 0 && fv == 1.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            lo = this->f14;
-            if (h * 1.5259022e-05f < lo) lo = h * 1.5259022e-05f;
-            this->f14 = lo;
-        }
-        if (100 < uVar12) break;
-        fi = (float)(int)uVar12;
-        if ((int)uVar12 < 0) fi = fi + 4294967296.0f;
-        if (fi < fv * 100.0f) {
-            uVar12 = uVar12 + 1;
-            *pfVar8 = *pfVar7;
-            pfVar7 = pfVar7 + 1;
-            pfVar8 = pfVar8 + 1;
+    unsigned int total = 0;
+    unsigned int percent = 0;
+    for (unsigned int height = 0; height < 0x10000; ++height) {
+        total += counts[height];
+        const float fraction = total * (1.0f / (6 * 512 * 512));
+        if (counts[height] == 0 && fraction == 0.0f)
+            f10 = height * (1.0f / 65535.0f);
+        else if (counts[height] == 0 && fraction == 1.0f)
+            f14 = LowerOf(height * (1.0f / 65535.0f), f14);
+        if (percent > 100)
+            break;
+        if (fraction * 100.0f <= percent) {
+            mPct[percent] = height * (1.0f / 65535.0f);
         } else {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            *pfVar7 = h * 1.5259022e-05f;
+            mPct[percent + 1] = mPct[percent];
+            ++percent;
         }
-
-        idx = i - 1;
-        local14 += pi[-1];
-        fv = (float)(unsigned int)local14;
-        if (local14 < 0) fv = fv + 4294967296.0f;
-        fv = fv * 6.357829e-07f;
-        if (pi[-1] == 0 && fv == 0.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            this->f10 = h * 1.5259022e-05f;
-        } else if (pi[-1] == 0 && fv == 1.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            lo = this->f14;
-            if (h * 1.5259022e-05f < lo) lo = h * 1.5259022e-05f;
-            this->f14 = lo;
-        }
-        if (100 < uVar12) break;
-        fi = (float)(int)uVar12;
-        if ((int)uVar12 < 0) fi = fi + 4294967296.0f;
-        if (fi < fv * 100.0f) {
-            uVar12 = uVar12 + 1;
-            *pfVar8 = *pfVar7;
-            pfVar7 = pfVar7 + 1;
-            pfVar8 = pfVar8 + 1;
-        } else {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            *pfVar7 = h * 1.5259022e-05f;
-        }
-
-        idx = i;
-        local14 += pi[0];
-        fv = (float)(unsigned int)local14;
-        if (local14 < 0) fv = fv + 4294967296.0f;
-        fv = fv * 6.357829e-07f;
-        if (pi[0] == 0 && fv == 0.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            this->f10 = h * 1.5259022e-05f;
-        } else if (pi[0] == 0 && fv == 1.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            lo = this->f14;
-            if (h * 1.5259022e-05f < lo) lo = h * 1.5259022e-05f;
-            this->f14 = lo;
-        }
-        if (100 < uVar12) break;
-        fi = (float)(int)uVar12;
-        if ((int)uVar12 < 0) fi = fi + 4294967296.0f;
-        if (fi < fv * 100.0f) {
-            uVar12 = uVar12 + 1;
-            *pfVar8 = *pfVar7;
-            pfVar7 = pfVar7 + 1;
-            pfVar8 = pfVar8 + 1;
-        } else {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            *pfVar7 = h * 1.5259022e-05f;
-        }
-
-        idx = i + 1;
-        local14 += pi[1];
-        fv = (float)(unsigned int)local14;
-        if (local14 < 0) fv = fv + 4294967296.0f;
-        fv = fv * 6.357829e-07f;
-        if (pi[1] == 0 && fv == 0.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            this->f10 = h * 1.5259022e-05f;
-        } else if (pi[1] == 0 && fv == 1.0f) {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            lo = this->f14;
-            if (h * 1.5259022e-05f < lo) lo = h * 1.5259022e-05f;
-            this->f14 = lo;
-        }
-        if (100 < uVar12) break;
-        fi = (float)(int)uVar12;
-        if ((int)uVar12 < 0) fi = fi + 4294967296.0f;
-        if (fi < fv * 100.0f) {
-            uVar12 = uVar12 + 1;
-            *pfVar8 = *pfVar7;
-            pfVar7 = pfVar7 + 1;
-            pfVar8 = pfVar8 + 1;
-        } else {
-            h = (float)(unsigned int)idx;
-            if (idx < 0) h = h + 4294967296.0f;
-            *pfVar7 = h * 1.5259022e-05f;
-        }
-
-        i += 4;
-        pi += 4;
-    } while (i - 2 < 0x10000);
-
-    {
-        float thr = this->mPct[80];
-        int thrI = (int)(thr * 65535.0f);
-        void* r = ((void*(__thiscall*)(void*))*(void**)(*(char**)this + 0xc))(this);
-        unsigned short* local_10 = *(unsigned short**)((char*)(*(void**)((char*)r + 8)) + 0x10);
-        unsigned short thrU = (unsigned short)thrI;
-
-        float* pfDest = &this->mGrid[0];
-        int local_8 = 6;
-        do {
-            int iStack_c = 4;
-            do {
-                int local_14b = 4;
-                unsigned short* puVar13 = local_10;
-                do {
-                    local_10 = puVar13;
-                    *pfDest = 0.0f;
-                    if ((float)((int)(thr * 65535.0f) & 0xffff) < pfDest[-0x60]) {
-                        int iVar5 = 0x80;
-                        unsigned short* puRow = local_10;
-                        float acc = 0.0f;
-                        do {
-                            int cnt = 0x10;
-                            unsigned short* puCol = puRow;
-                            do {
-                                acc = (float)(thrU < puCol[0]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[1]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[2]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[3]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[4]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[5]) + acc;
-                                *pfDest = acc;
-                                acc = (float)(thrU < puCol[6]) + acc;
-                                *pfDest = acc;
-                                unsigned short* puTail = puCol + 7;
-                                puCol = puCol + 8;
-                                acc = (float)(thrU < *puTail) + acc;
-                                *pfDest = acc;
-                                cnt = cnt - 1;
-                            } while (cnt != 0);
-                            puRow = puRow + 0x200;
-                            iVar5 = iVar5 - 1;
-                        } while (iVar5 != 0);
-                        *pfDest = acc * 6.1035156e-05f;
-                    }
-                    pfDest = pfDest + 1;
-                    local_14b = local_14b - 1;
-                    puVar13 = local_10 + 0x80;
-                } while (local_14b != 0);
-                local_10 = local_10 + 0xfe80;
-                iStack_c = iStack_c - 1;
-            } while (iStack_c != 0);
-            local_8 = local_8 - 1;
-        } while (local_8 != 0);
-        this->b7bc = 1;
-        operator delete[](buf);
     }
+
+    const uint16_t threshold = (uint16_t)SseTruncToInt(mPct[80] * 65535.0f);
+    const uint16_t* block = GetHeights();
+    for (int face = 0; face < 6; ++face) {
+        for (int blockY = 0; blockY < 4; ++blockY) {
+            for (int blockX = 0; blockX < 4; ++blockX) {
+                mBlockLand[face][blockY][blockX] = 0.0f;
+                if (mBlockMax[face][blockY][blockX] > threshold) {
+                        for (int y = 0; y < 128; ++y) {
+                        for (int x = 0; x < 128; ++x)
+                            mBlockLand[face][blockY][blockX] += (float)(threshold < block[y * 512 + x]);
+                    }
+                    mBlockLand[face][blockY][blockX] *= 1.0f / (128 * 128);
+                }
+                block += 128;
+            }
+            block += 512 * 127;
+        }
+    }
+    b7bc = 1;
+    operator delete[](counts);
 }
 
 struct RampColor_s00fbb7a0 {

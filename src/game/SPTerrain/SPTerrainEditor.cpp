@@ -4870,6 +4870,58 @@ void cTerrainEditor_s00f6_c800::RenderFace(void* polys, int face, const BrushRaw
     q.Release();
 }
 
+// ---- 0x00f6df40: a brush over the whole planet, one full quad per cube face
+extern "C" const unsigned char T_148f5fc[][4];   // 0x0148f5fc: which world axis each of a face's own axes is
+extern "C" const cSPVector3 DAT_015b0e10;        // 0x015b0e10 (0, 0, 1)
+
+// The direction through point (u, v) of a cube face; odd faces look the other way along the same axis.
+static __forceinline cSPVector3 CubeFaceDirection(int face, float u, float v)
+{
+    const float scale = 1.0f / sqrtf(u * u + v * v + 1.0f);
+    const unsigned char* const axes = T_148f5fc[face >> 1];
+    const float forward = (face & 1) ? -scale : scale;
+    float direction[3];
+    direction[axes[0]] = forward * u;
+    direction[axes[1]] = scale * v;
+    direction[axes[2]] = forward;
+    return cSPVector3(direction[0], direction[1], direction[2]);
+}
+
+// @ 0x00f6df40
+void cTerrainEditor_s00f4_baa0::ApplyGlobalBrush(SP::cBrushTextureInfo* texInfo, SP::cBrushHeightInfo* heightInfo,
+                                                 int flags, float)
+{
+    cBrushTextureInfo_s00f68d50* const texture = (cBrushTextureInfo_s00f68d50*)texInfo;
+    BrushTarget* const target = (BrushTarget*)heightInfo;
+    target->mWidth = 0x200;
+    target->mHeight = 0x200;
+    target->mDepth = 0x200;
+
+    const float rect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    for (int face = 0; face < 6; ++face) {
+        const cSPVector3 direction = CubeFaceDirection(face, 0.0f, 0.0f);
+        const Vec3_s00f68d50* const origin = (const Vec3_s00f68d50*)&g_16c990c;
+        Vec4& plane = texture->mTexturePlane;
+        texture->mZeroUVLoc = *origin;
+        plane.x = direction.x;
+        plane.y = direction.y;
+        plane.z = direction.z;
+        plane.w = 0.0f;
+        texture->mDirectionU = *origin;
+        texture->mScaleU = 1.0f;
+        texture->mDirectionV = *origin;
+        texture->mScaleV = 1.0f;
+
+        cSPVector3 corners[4] = { DAT_015b0e10, DAT_015b0e10, DAT_015b0e10, DAT_015b0e10 };
+        corners[1].y = (float)target->mHeight;
+        corners[2].x = (float)target->mWidth;
+        corners[2].y = (float)target->mHeight;
+        corners[3].x = (float)target->mWidth;
+        ((cTerrainEditor_s00f6_c600*)this)->RenderQuads((const BrushRaw_s00f6_c800*)target, corners, 4, face,
+                                                        (const unsigned int*)texInfo, rect, true, flags);
+    }
+}
+
 // @ 0x00f6e120
 void BrushCubeSplitter::SplitPolysToCubeFaces(int arg, BrushTarget* target, int numPolys, const SP::cRibbonBrushPoly* polys, int extra)
 {

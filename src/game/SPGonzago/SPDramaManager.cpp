@@ -128,7 +128,7 @@ extern "C" void* __fastcall FUN_00c326b0(void*, void*);                 // 0x00c
 extern "C" void* CreatureModeStrategy();                                // 0x00d38840
 struct Obj_s0088_5c90 { int m_885c90(); };                              // 0x00885c90
 struct Vector3; struct SPVec;
-struct cBigList { void FUN_00b09340(Vector3*, float, SPVec*, bool, Vector3*); };  // 0x00b09340
+struct cBigList { void FUN_00b09340(rw::math::fpu::Vector3Template<float, 0>*, float, SPVec*, bool, rw::math::fpu::Vector3Template<float, 0>*); };  // 0x00b09340
 struct VO {  // defined in SPGonzago/SPCityVisualizer.cpp
     void FUN_00acd2d0(void*);  // 0x00acd2d0
 };
@@ -3957,7 +3957,7 @@ bool SP::cMeteorStrikeEvent_s00d4_f2e0::ShouldActivate()
                 fValue = *((EA::Variant*)p)->GetFloat();
             }
         }
-        ((cBigList*)SP::FruitManager())->FUN_00b09340((Vector3*)((AnchorPath*)((u8*)avatar + 0xc0))->v2c(), fValue, (SPVec*)&path, false, 0);
+        ((cBigList*)SP::FruitManager())->FUN_00b09340((rw::math::fpu::Vector3Template<float, 0>*)((AnchorPath*)((u8*)avatar + 0xc0))->v2c(), fValue, (SPVec*)&path, false, 0);
         bool bEmpty = (path.mpBegin == path.mpEnd);
         if (path.mpBegin != 0 && *(u32*)(path.mpBegin - 4) != 0) {
             operator delete[](path.mpBegin);
