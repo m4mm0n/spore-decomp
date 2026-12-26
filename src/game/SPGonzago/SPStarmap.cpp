@@ -2647,9 +2647,6 @@ struct StarSearch_s01047000 {                               // SP::cStarManager:
     uint32_t mNumJumps;                                     // +0x18
     StarSearch_s01047000() : mStarTypes(0x1fff), mMiscFilters(0), mMinRadius(-1.0f), mMaxRadius(-1.0f), mMaxTravelDistance(-1.0f), mNumJumps(0) {}
 };
-struct StarGrid {                                           // the star manager's search, in _at_00bb0000.cpp
-    void FUN_00bb1080(float* pos, void* criteria, struct EAVec* out);  // 0x00bb1080
-};
 struct Positioned_s01047000 {
 virtual void v00();
 virtual void v04();
