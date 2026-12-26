@@ -1761,49 +1761,37 @@ void PlanetColor_s00fbb1a0::BuildHeightHistogram()
     }
 }
 
-// Sample the piecewise-linear ramp built from `n` colour stops (12-byte
-// elements) at coordinate `t`.  Helper inlined into SampleRampValue.
-inline float* RampSample_s00fbb7a0(float* out, float t, int i, const float* times, void** ppVerts)
-{
-    const float* v = (const float*)*ppVerts;
-    if (i == 0) {
-        out[0] = v[0];
-        out[1] = v[1];
-        out[2] = v[2];
-        return out;
-    }
-    float t0 = times[i - 1];
-    float t1 = times[i];
-    const float* v0 = v + i * 3 - 3;
-    const float* v1 = v + i * 3;
-    float f = (t - t0) / (t1 - t0);
-    out[0] = v0[0] + (v1[0] - v0[0]) * f;
-    out[1] = v0[1] + (v1[1] - v0[1]) * f;
-    out[2] = v0[2] + (v1[2] - v0[2]) * f;
-    return out;
-}
+struct RampColor_s00fbb7a0 {
+    float x, y, z;
+    RampColor_s00fbb7a0() {}
+    RampColor_s00fbb7a0(float a, float b, float c) : x(a), y(b), z(c) {}
+    RampColor_s00fbb7a0(const RampColor_s00fbb7a0& o) : x(o.x), y(o.y), z(o.z) {}
+};
+template <class T>
+struct RampStops_s00fbb7a0 {
+    T* mpBegin;
+    const T& operator[](int i) const { return mpBegin[i]; }
+};
 
 // @ 0x00fbb7a0
-float* SampleRampValue_s00fbb7a0(float* out, float t, int n, void** ppVerts, float** ppTimes)
+RampColor_s00fbb7a0 SampleRampValue_s00fbb7a0(float t, int n, const RampStops_s00fbb7a0<RampColor_s00fbb7a0>& colors, const RampStops_s00fbb7a0<float>& times)
 {
-    if (n < 1) {
-        out[0] = kBaseSamplePointX;
-        out[1] = kBaseSamplePointY;
-        out[2] = kBaseSamplePointZ;
-        return out;
+    if (n > 0) {
+        for (int i = 0; i < n; ++i) {
+            if (times[i] > t) {
+                if (i == 0)
+                    return colors[0];
+                const float f = (t - times[i - 1]) / (times[i] - times[i - 1]);
+                const RampColor_s00fbb7a0 a = colors[i - 1];
+                const RampColor_s00fbb7a0 b = colors[i];
+                const RampColor_s00fbb7a0 d(b.x - a.x, b.y - a.y, b.z - a.z);
+                const RampColor_s00fbb7a0 offset(d.x * f, d.y * f, d.z * f);
+                return RampColor_s00fbb7a0(a.x + offset.x, a.y + offset.y, a.z + offset.z);
+            }
+        }
+        return colors[n - 1];
     }
-    int i = 0;
-    float* times = (float*)*ppTimes;
-    do {
-        if (t < times[i])
-            return RampSample_s00fbb7a0(out, t, i, times, ppVerts);
-        i++;
-    } while (i < n);
-    const float* last = (const float*)*ppVerts + n * 3 - 3;
-    out[0] = last[0];
-    out[1] = last[1];
-    out[2] = last[2];
-    return out;
+    return RampColor_s00fbb7a0(kBaseSamplePointX, kBaseSamplePointY, kBaseSamplePointZ);
 }
 
 // @ 0x00fbb8b0
@@ -1863,13 +1851,12 @@ bool PlanetColor_s00fbb1a0::ExportRampTexture()
     const float f255 = 255.0f;
     int y = 0;
     do {
-        float tmp[3];
-        SampleRampValue_s00fbb7a0(tmp, (float)(uint32_t)y * 0.003921568859368563f,
+        const RampColor_s00fbb7a0 tmp = SampleRampValue_s00fbb7a0((float)(uint32_t)y * 0.003921568859368563f,
                                   (int)((char*)mpVertsEnd - (char*)mpVerts) / 12,
-                                  &mpVerts, &mpTimes);
-        float sb = tmp[2] * f255;
-        float sg = tmp[1] * f255;
-        float sr = tmp[0] * f255;
+                                  (const RampStops_s00fbb7a0<RampColor_s00fbb7a0>&)mpVerts, (const RampStops_s00fbb7a0<float>&)mpTimes);
+        float sb = tmp.z * f255;
+        float sg = tmp.y * f255;
+        float sr = tmp.x * f255;
         int x = 0x100;
         do {
             *((uint8_t*)tex - 2) = (uint8_t)(int)sb;

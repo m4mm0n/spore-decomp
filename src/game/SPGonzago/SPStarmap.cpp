@@ -213,6 +213,7 @@ struct NodeRange {
   RBNode* mpFirst;
   RBNode* mpSecond;
 };
+struct InsertTag { bool mValue; InsertTag(bool value) : mValue(value) {} };   // eastl::false_type
 struct RBTree {
   uint32_t mAlloc;             // +0x00
   RBNode* mpAnchorLeft;        // +0x04
@@ -229,7 +230,7 @@ struct RBTree {
   }
   RBNode* FUN_010450b0(const uint32_t* value);             // 0x010450b0 DoCreateNode (ICF-folded)
   struct iterator { RBNode* mpNode; iterator(RBNode* p) : mpNode(p) {} };
-  iterator DoInsertValueImpl(const uint32_t* value, bool force);   // 0x01045490
+  iterator DoInsertValueImpl(const uint32_t* value, InsertTag force);   // 0x01045490
   iterator MultiMapErase(RBNode* node);                            // 0x01045590
 };
 struct VisualCtx;
@@ -1746,7 +1747,7 @@ void FUN_010453f0(SeqReader* reader, Deque64<cStarRecord*>* d)
 }
 
 // @ 0x01045490
-RBTree::iterator RBTree::DoInsertValueImpl(const uint32_t* value, bool force)
+RBTree::iterator RBTree::DoInsertValueImpl(const uint32_t* value, InsertTag force)
 {
   RBNode* parent = (RBNode*)&mpAnchorLeft;
   for (RBNode* node = mpRoot; node != 0; ) {
@@ -2092,110 +2093,119 @@ void cStarMap::FilterHelperTravelTrail(int filter)
   }
 }
 
-// @ 0x01046160
-void cPropView::Pump_01046160(uint32_t key)
-{
-    void* w = FUN_01002bd0();
-    void* g = ((SP::cSPSimulatorSpaceGame*)w)->GetPlayerInventory();
-    if (g == 0)
-        return;
-    if (!((bool(__thiscall*)(void*, uint32_t))VF(g, 0x74))(g, 0x016e01a8u))
-        return;
-
-    VecPtr  vec;                                       // esp+0x2c
-    PropReq req;                                       // esp+0x58
-    vec.mFirst = 0;
-    vec.mLast  = 0;
-    vec.mEnd   = 0;
-    req.mField04 = 0x3f;
-    req.mField08 = 0;
-    req.mField10 = g_13eb1bc;
-    req.mField14 = g_13eb1bc;
-    req.mField18 = 0;
-    req.mField00 = 4;
-    req.mField0c = g_13eb1bc;
-    req.mField10 = ((float(__thiscall*)(void*))FUN_00ffbfd0)(FUN_00ffbe50());
-
-    void* r = ((void*(__cdecl*)(void*, void*))FUN_01021240)(&req, &vec);
-    void* s = ((void*(__thiscall*)(void*))FUN_005c65e0)(r);
-    void* t = ((void*(__cdecl*)(void*))SP::StarManager)(s);
-    ((void(__thiscall*)(void*))FUN_00bb1080)(t);
-
-    void** it  = vec.mFirst;
-    void** end = vec.mLast;
-    if (it == end)
-        goto done;
-
-    for (; it != end; ++it) {
-        void*     obj = *it;
-        cMatItem* mi  = (cMatItem*)obj;
-        cHandle   h;
-
-        mField74++;
-        h.mpObj    = 0;
-        h.mField04 = mField74;
-        h.mField08 = key;
-        h.mField0c = 1;
-        h.mField10 = 0;
-
-        if (key != 0x166521a5 && key != 0x70930c64 && key != 0xc3f6ca28) {
-            if (((SP::cStarMap_s0104_4360*)this)->FUN_01044bf0((SP::cCivData_s0104_4360*)obj))
-                goto keep;
-            if (h.mpObj != 0) {
-                void* p = h.mpObj;
-                ((void(__thiscall*)(void*))VF(p, 4))(p);
-            }
-            continue;
-        }
-
-    keep:
-        h.mField10 |= 2;
-        void* d = SP::EffectsManager();
-        if (h.mpObj != 0) {
-            void* p = h.mpObj;
-            h.mpObj = 0;
-            ((void(__thiscall*)(void*))VF(p, 4))(p);
-        }
-        bool ok = ((bool(__thiscall*)(void*, uint32_t, int, void*))VF(d, 0x2c))
-                      (d, 0x28684c04u, 0, &h);
-        if (!ok) {
-            if (h.mpObj != 0) {
-                void* p = h.mpObj;
-                ((void(__thiscall*)(void*))VF(p, 4))(p);
-            }
-            continue;
-        }
-        {
-            void* p = h.mpObj;
-            ((void(__thiscall*)(void*, int))VF(p, 8))(p, 0);
-        }
-        ((cStarMap*)this)->BuildVisual((VisualCtx*)&h, mi->mpField70);
-        {
-            cHandle h2 = h;
-            if (h2.mpObj != 0) {
-                void* p = h2.mpObj;
-                ((void(__thiscall*)(void*))VF(p, 0))(p);
-            }
-        }
-        ((RBTree*)&mPad58)->DoInsertValueImpl((const uint32_t*)&h, false);
-        if (h.mpObj != 0) {
-            void* p = h.mpObj;
-            ((void(__thiscall*)(void*))VF(p, 4))(p);
-        }
+namespace SP { extern "C" void* SpaceGameGet() throw(...); }                 // 0x01002bd0
+struct C_00ffbfd0 { float Get(); };                                          // 0x00ffbfd0  the UFO's interstellar range
+struct C_005c65e0 { int* Get(); };                                           // 0x005c65e0  the star record's position
+struct EAVec;
+struct StarGrid { void FUN_00bb1080(float* pos, void* crit, EAVec* out); };  // 0x00bb1080  cStarManager::GetStarRecords
+extern "C" char k_wormhole_016e01a8[];
+struct StarInventory_01046160 {
+  virtual void s00(); virtual void s01(); virtual void s02(); virtual void s03(); virtual void s04(); virtual void s05(); virtual void s06(); virtual void s07(); virtual void s08(); virtual void s09(); virtual void s10(); virtual void s11(); virtual void s12(); virtual void s13(); virtual void s14(); virtual void s15(); virtual void s16(); virtual void s17(); virtual void s18(); virtual void s19(); virtual void s20(); virtual void s21(); virtual void s22(); virtual void s23(); virtual void s24(); virtual void s25(); virtual void s26(); virtual void s27(); virtual void s28();
+  virtual bool HasItem(const void* key);       // +0x74
+};
+struct StarCriteria_01046160 {
+  uint32_t mStarTypes;
+  uint32_t mTechLevels;
+  uint32_t mFlags;
+  float mMinDistance;
+  float mMaxDistance;
+  float mField14;
+  uint32_t mField18;
+  StarCriteria_01046160()
+      : mStarTypes(0x3f), mTechLevels(0x3f), mFlags(0), mMinDistance(-1.0f), mMaxDistance(-1.0f), mField14(-1.0f), mField18(0) {}
+};
+struct StarRef_01046160 {
+  cStarRecord* mpObject;
+  ~StarRef_01046160() { if (mpObject) mpObject->Release(); }
+};
+struct StarVector_01046160 {
+  StarRef_01046160* mpBegin;
+  StarRef_01046160* mpEnd;
+  StarRef_01046160* mpCapacity;
+  uint32_t mAllocator[2];
+  StarVector_01046160() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
+  ~StarVector_01046160()
+  {
+    for (StarRef_01046160 *last = mpEnd, *it = mpBegin; it < last; ++it)
+      it->~StarRef_01046160();
+    if (mpBegin && ((int*)mpBegin)[-1])
+      operator delete[](mpBegin);
+  }
+};
+struct EffectObject_01046160 {
+  virtual void AddRef();
+  virtual void Release();
+  virtual void SetVisible(int);
+};
+struct EffectRef_01046160 {
+  EffectObject_01046160* mpObject;
+  EffectRef_01046160() : mpObject(0) {}
+  EffectRef_01046160(const EffectRef_01046160& x) : mpObject(x.mpObject) { if (mpObject) mpObject->AddRef(); }
+  ~EffectRef_01046160() { if (mpObject) mpObject->Release(); }
+  EffectObject_01046160** operator&()
+  {
+    if (mpObject) {
+      EffectObject_01046160* old = mpObject;
+      mpObject = 0;
+      old->Release();
     }
+    return &mpObject;
+  }
+};
+struct Visual_01046160 {
+  EffectRef_01046160 mEffect;
+  uint32_t mID;
+  uint32_t mFilter;
+  int mKind;
+  uint8_t mFlags;
+  Visual_01046160(uint32_t& id, uint32_t filter) : mID(id++), mFilter(filter), mFlags(0) {}
+};
+struct VisualPair_01046160 {
+  void* mKey;
+  Visual_01046160 mVisual;
+  VisualPair_01046160(void* key, const Visual_01046160& visual) : mKey(key), mVisual(visual) {}
+};
 
-done:
-    {
-        void** b = vec.mFirst;
-        void** e = vec.mLast;
-        while (b < e) {
-            void* p = *b;
-            if (p != 0)
-                ((void(__thiscall*)(void*))VF(p, 4))(p);
-            ++b;
-        }
-        if (vec.mFirst != 0 && ((cVecHdr*)vec.mFirst - 1)->mPool != 0)
-            operator delete[](vec.mFirst);
+struct VisualMap_01046160 : RBTree {
+  __forceinline iterator Insert(const VisualPair_01046160& value, InsertTag tag)
+  {
+    return DoInsertValueImpl((const uint32_t*)&value, tag);
+  }
+};
+
+struct VisualMaker_01046160 : cPropView {
+  __forceinline uint32_t CreateStarVisual(cStarRecord* star, uint32_t filter, uint32_t effectID)
+  {
+    Visual_01046160 visual(mField74, filter);
+    void* planet = star->mpInstance;
+    visual.mKind = 1;
+    if (!(filter == 0x166521a5 || filter == 0x70930c64 || filter == 0xc3f6ca28
+          || (char)((SP::cStarMap_s0104_4360*)this)->FUN_01044bf0((SP::cCivData_s0104_4360*)star)))
+      return 0;
+    visual.mFlags |= 2;
+    if (((EffectsMgr*)SP::EffectsManager())->Create(effectID, 0, (VEffect**)&visual.mEffect)) {
+      visual.mEffect.mpObject->SetVisible(0);
+      ((cStarMap*)this)->BuildVisual((VisualCtx*)&visual, planet);
+      ((VisualMap_01046160*)&mPad58)->Insert(VisualPair_01046160(planet, visual), InsertTag(false));
+      return visual.mID;
+    }
+    return 0;
+  }
+};
+
+// @ 0x01046160
+void cPropView::Pump_01046160(uint32_t filter)
+{
+    StarInventory_01046160* inventory = (StarInventory_01046160*)((SP::cSPSimulatorSpaceGame*)SP::SpaceGameGet())->GetPlayerInventory();
+    if (inventory && inventory->HasItem(k_wormhole_016e01a8)) {
+        StarVector_01046160 stars;
+        StarCriteria_01046160 criteria;
+        criteria.mStarTypes = 4;
+        criteria.mMinDistance = -1.0f;
+        criteria.mMaxDistance = ((C_00ffbfd0*)FUN_00ffbe50())->Get();
+        ((StarGrid*)SP::StarManager())->FUN_00bb1080((float*)((C_005c65e0*)FUN_01021240())->Get(), &criteria, (EAVec*)&stars);
+        for (StarRef_01046160 *it = stars.mpBegin, *last = stars.mpEnd; it != last; ++it)
+            ((VisualMaker_01046160*)this)->CreateStarVisual(it->mpObject, filter, 0x28684c04);
     }
 }
 

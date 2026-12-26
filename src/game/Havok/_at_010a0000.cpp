@@ -102,44 +102,49 @@ class hkThreadMemory
 };
 extern unsigned long g_hkMonitorStreamCurrentTls; // 0x016E42A4
 extern unsigned long g_hkMonitorStreamEndTls;     // 0x016E42A8
+// The low half of the time stamp counter (cl 13 drops the upper half only when the intrinsic is called through this type).
+typedef uint32_t (__cdecl* ReadTicksLow_s010a2ac0)();
+struct hkMonitorCommand_s010a2ac0 { const char* m_commandAndMonitor; uint32_t m_time0; uint32_t m_pad; };   // 12 bytes
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
 static __forceinline void hkMonitorStream_startTimer(const char* name)
 {
-    unsigned char* end = (unsigned char*)TlsGetValue(g_hkMonitorStreamEndTls);
-    unsigned char* current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);
-    if (current < end)
+    void* end = TlsGetValue(g_hkMonitorStreamEndTls);
+    if (TlsGetValue(g_hkMonitorStreamCurrentTls) < end)
     {
-        current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);   // the original re-reads it for the store
-        *(const char**)(current) = name;
-        volatile uint32_t t = (uint32_t)__rdtsc();
-        *(uint32_t*)(current + 4) = t;
-        TlsSetValue(g_hkMonitorStreamCurrentTls, current + 0xc);
+        hkMonitorCommand_s010a2ac0* command = (hkMonitorCommand_s010a2ac0*)TlsGetValue(g_hkMonitorStreamCurrentTls);
+        command->m_commandAndMonitor = name;
+        volatile uint32_t ticks = ((ReadTicksLow_s010a2ac0)__rdtsc)();
+        _ReadWriteBarrier();
+        command->m_time0 = ticks;
+        TlsSetValue(g_hkMonitorStreamCurrentTls, command + 1);
     }
 }
 static __forceinline void hkMonitorStream_endTimer(const char* marker)
 {
-    unsigned char* end = (unsigned char*)TlsGetValue(g_hkMonitorStreamEndTls);
-    unsigned char* current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);
-    if (current < end)
+    void* end = TlsGetValue(g_hkMonitorStreamEndTls);
+    if (TlsGetValue(g_hkMonitorStreamCurrentTls) < end)
     {
-        current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);   // the original re-reads it for the store
-        *(const char**)(current) = marker;
-        volatile uint32_t t = (uint32_t)__rdtsc();
-        *(uint32_t*)(current + 4) = t;
-        TlsSetValue(g_hkMonitorStreamCurrentTls, current + 0xc);
+        hkMonitorCommand_s010a2ac0* command = (hkMonitorCommand_s010a2ac0*)TlsGetValue(g_hkMonitorStreamCurrentTls);
+        command->m_commandAndMonitor = marker;
+        volatile uint32_t ticks = ((ReadTicksLow_s010a2ac0)__rdtsc)();
+        _ReadWriteBarrier();
+        command->m_time0 = ticks;
+        TlsSetValue(g_hkMonitorStreamCurrentTls, command + 1);
     }
 }
 static __forceinline void hkMonitorStream_startTimerList(const char* name, const char* firstSplit)
 {
-    unsigned char* end = (unsigned char*)TlsGetValue(g_hkMonitorStreamEndTls);
-    unsigned char* current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);
-    if (current < end)
+    void* end = TlsGetValue(g_hkMonitorStreamEndTls);
+    if (TlsGetValue(g_hkMonitorStreamCurrentTls) < end)
     {
-        current = (unsigned char*)TlsGetValue(g_hkMonitorStreamCurrentTls);   // the original re-reads it for the store
-        *(const char**)(current) = name;
-        *(const char**)(current + 0xc) = firstSplit;
-        volatile uint32_t t = (uint32_t)__rdtsc();
-        *(uint32_t*)(current + 4) = t;
-        TlsSetValue(g_hkMonitorStreamCurrentTls, current + 0x10);
+        hkMonitorCommand_s010a2ac0* command = (hkMonitorCommand_s010a2ac0*)TlsGetValue(g_hkMonitorStreamCurrentTls);
+        command[0].m_commandAndMonitor = name;
+        command[1].m_commandAndMonitor = firstSplit;
+        volatile uint32_t ticks = ((ReadTicksLow_s010a2ac0)__rdtsc)();
+        _ReadWriteBarrier();
+        command->m_time0 = ticks;
+        TlsSetValue(g_hkMonitorStreamCurrentTls, (char*)command + 0x10);
     }
 }
 struct hkArrayUtil_s0107
