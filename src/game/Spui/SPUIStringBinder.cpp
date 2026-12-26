@@ -9,6 +9,8 @@
 #include <intrin.h>
 #include "cSPUILayout.h"
 #include "EA/AutoRefCount.h"
+#include "EA/COM/IRefCount.h"
+#include "EA/Messaging/Server.h"
 void operator delete[](void*);  // 0x00f47380
 struct CursorResource;
 bool __stdcall LoadCursorFromFile(wchar_t const*, CursorResource*);  // 0x008026b0
@@ -282,10 +284,6 @@ void DragDropCaptureWin::Transition(int ev, DragCallback* cb)
   }
 }
 
-struct RefCounted_s00803bd0 {
-  virtual void AddRef();
-  virtual void Release();
-};
 struct ParentWindow_s00803bd0;
 struct UIManager_s00803bd0 {
   virtual void v00();
@@ -321,12 +319,8 @@ struct ParentWindow_s00803bd0 {
   virtual void ve4();
   virtual void BringToFront(void* window);          // +0xe8
 };
-struct MessageServer_s00803bd0 {
-  virtual void v00(); virtual void v04(); virtual void v08(); virtual void v0c(); virtual void v10();
-  virtual void Send(uint32_t type, void* message, void* handler);   // +0x14
-};
 struct UIWindowInterface;
-namespace EA { namespace Messaging { class Server; Server* GetServer(); } }   // 0x00883860
+namespace EA { namespace Messaging { Server* GetServer(); } }   // 0x00883860
 extern "C" void RemoveWindowCallback(UIWindowInterface* window, int callback) throw(...);     // 0x00807590
 void UpdateMouseFocus(int force);                                   // 0x00804f50
 
@@ -339,13 +333,13 @@ template <class T> struct Ref_s00803bd0 {
 };
 struct DragCallbackHolder_s00803bd0 {
   void* mpField0;
-  Ref_s00803bd0<RefCounted_s00803bd0> mRef;
+  Ref_s00803bd0<EA::COM::IRefCount> mRef;
   DragCallbackFn mFunction;
   void* mContext;
   bool mFlag10;
   bool mActive;
   __forceinline DragCallbackHolder_s00803bd0(const DragCallback& other)
-      : mpField0(other.mpField0), mRef((RefCounted_s00803bd0*)other.mpRef), mFunction(other.fn), mContext(other.ctx), mFlag10(other.b10), mActive(other.active) {}
+      : mpField0(other.mpField0), mRef((EA::COM::IRefCount*)other.mpRef), mFunction(other.fn), mContext(other.ctx), mFlag10(other.b10), mActive(other.active) {}
 };
 
 // @ 0x008038d0
@@ -415,7 +409,7 @@ void DragDropCaptureWin::Dispose(bool accepted)
   }
 
   if (a.fn) {
-    Ref_s00803bd0<RefCounted_s00803bd0> object((RefCounted_s00803bd0*)p);
+    Ref_s00803bd0<EA::COM::IRefCount> object((EA::COM::IRefCount*)p);
     DragCallbackHolder_s00803bd0 callback(a);
     DragEvent e;
     e.type = 0x7be2441;
@@ -426,11 +420,11 @@ void DragDropCaptureWin::Dispose(bool accepted)
     e.cursor = 0;
     e.p = object.mp;
     e.cb = &a;
-    ((Ref_s00803bd0<RefCounted_s00803bd0>&)p).Reset();
+    ((Ref_s00803bd0<EA::COM::IRefCount>&)p).Reset();
     a = DragCallback();
     b = DragCallback();
     callback.mFunction(callback.mContext, &e);
-    ((MessageServer_s00803bd0*)EA::Messaging::GetServer())->Send(e.type, &e, 0);
+    EA::Messaging::GetServer()->MessageSend(e.type, &e, 0);
   }
 }
 
@@ -539,7 +533,7 @@ bool DragDropCaptureWin::Sub8040e0(const DragCallback& callback, void* object)
   e.cb = &current;
   a.b10 = true;
   current.fn(current.ctx, &e);
-  ((MessageServer_s00803bd0*)EA::Messaging::GetServer())->Send(e.type, &e, 0);
+  EA::Messaging::GetServer()->MessageSend(e.type, &e, 0);
 
   DragCaptureWindow* const memory = (DragCaptureWindow*)AllocAligned(0x20c, 4, "DragDropCaptureWin",
       (EA::Allocator::ICoreAllocator*)EA::UTFWin::GetDefaultAllocator_009512c0());
