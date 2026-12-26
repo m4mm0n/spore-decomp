@@ -1612,18 +1612,25 @@ tArgError cArgumentSpec::ParseOption(const char**& curArg, const char** endArg, 
 {
     const char* const name = *curArg + 1;   // without its dash
     ++curArg;
-    if (mRespectHelp && (_stricmp(name, "help") == 0 || _stricmp(name, "h") == 0))
-        return EA::ArgScript::kArgHelpRequested;
+    if (mRespectHelp) {
+        if (_stricmp(name, "help") == 0 || _stricmp(name, "h") == 0)
+            return EA::ArgScript::kArgHelpRequested;
+    }
 
     for (unsigned int i = 0; i < (unsigned int)(mOptions.mpEnd - mOptions.mpBegin); ++i) {
         if (_stricmp(mOptions.mpBegin[i].mName.c_str(), name) == 0) {
             cOptionsSpec& option = mOptions.mpBegin[i];
-            if (option.mFlagToSet >= 0)
-                mFlags |= 1 << option.mFlagToSet;
-            const tArgError error = ParseOptionArgs(option.mArguments, curArg, endArg, parser);
+            const int flag = option.mFlagToSet;
+            if (flag >= 0) {
+                const int bit = 1 << flag;
+                mFlags |= bit;
+            }
+            const ArgInfoVec& args = option.mArguments;
+            const tArgError error = ParseOptionArgs(args, curArg, endArg, parser);
             if (error != EA::ArgScript::kArgNoError) {
                 mErrorString.append(" in -", " in -" + strlen(" in -"));
-                mErrorString.append(name, name + strlen(name));
+                const char* const nameEnd = name + strlen(name);
+                mErrorString.append(name, nameEnd);
             }
             return error;
         }

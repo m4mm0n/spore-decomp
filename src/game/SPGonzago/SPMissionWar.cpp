@@ -82,7 +82,10 @@ float __stdcall GetFactor_c44d00(MissionThing* pTarget, bool const* pMode);   //
 namespace SP { class cRelationshipManager; }
 namespace SP { SP::cEmpire* GetPlayerEmpire(); }                          // 0x01021300
 namespace SP { SP::cRelationshipManager* RelationshipManager(); }         // 0x00b3d2c0
-struct RelBook { float GetRel(unsigned int, unsigned int, int); };        // 0x00d00a10
+struct RelBook {
+    float GetRel(unsigned int, unsigned int, int);                         // 0x00d00a10
+    __forceinline bool AreFriendly(unsigned int a, unsigned int b) { return GetRel(a, b, 0) > 0.0f; }
+};
 struct TerraformingManager { bool has_unlocks(int planet); };             // 0x00bbe5c0
 struct cEmpire;
 struct cSPMission { cEmpire* GetEmpire(); };                              // 0x00c452a0
@@ -199,17 +202,20 @@ float WarMission::Mission::ScoreTargetPlanet(SP::cPlanetRecord* pPlanet, bool co
         return 0.0f;
 
     RelBook* const     pRelationships = (RelBook*)SP::RelationshipManager();
-    SP::cEmpire* const pOwner = Base()->GetOwnerEmpire();
-    if (pRelationships->GetRel(pEmpire->mPoliticalID, pOwner->mPoliticalID, 0) > 0.0f)
+    const unsigned int nOwnerID = Base()->GetOwnerEmpire()->mPoliticalID;
+    if (pRelationships->AreFriendly(pEmpire->mPoliticalID, nOwnerID))
         return 0.0f;
     if (mKey78 == 0xb19b8de3 && pEmpire->GetWeaponryLevel() > 0)
         return 0.0f;
 
     int nColonies = 0;
     const List<void*>& planets = *(const List<void*>*)((Star*)((StarRecord*)pPlanet)->GetStar())->GetPlanets();
-    for (void **it = planets.mpBegin, **end = planets.mpEnd; it != end; ++it) {
-        if (SimCivObject_IsHomePlanetOfPlayer((SimCivObject_c7*)*it, (WorldObject_c7*)pEmpire, false))
-            ++nColonies;
+    if (planets.mpBegin != planets.mpEnd) {
+        for (void **it = planets.mpBegin, **end = planets.mpEnd; it != end; ++it) {
+            void* const pObject = *it;
+            if (SimCivObject_IsHomePlanetOfPlayer((SimCivObject_c7*)pObject, (WorldObject_c7*)pEmpire, false))
+                ++nColonies;
+        }
     }
     if (nColonies > 1)
         return 0.0f;

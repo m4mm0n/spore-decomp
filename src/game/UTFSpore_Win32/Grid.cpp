@@ -8918,8 +8918,9 @@ struct Matrix {
     {
         RowMap::iterator itRow = mRows.find(nRow);
         if (itRow != mRows.end()) {
-            CellMap::iterator itCell = itRow->second.mCells.find(nCol);
-            if (itCell != itRow->second.mCells.end()) {
+            Row& row = itRow->second;
+            CellMap::iterator itCell = row.mCells.find(nCol);
+            if (itCell != row.mCells.end()) {
                 *ppValue = &itCell->second.mValue;
                 return true;
             }

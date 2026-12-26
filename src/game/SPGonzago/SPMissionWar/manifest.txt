@@ -11,3 +11,4 @@
 ../src/game/SPGonzago/SPMissionWar.cpp  ?M_InitWar@@YI_NPAXH@Z  00c63380  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/SPGonzago/SPMissionWar.cpp  ?Update@Mission@WarMission@@QAEHI@Z  00c631f0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/SPGonzago/SPMissionWar.cpp  ?GetNumCities@Mission@WarMission@@QAEHXZ  00c635c0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
+../src/game/SPGonzago/SPMissionWar.cpp  ?ScoreTargetPlanet@Mission@WarMission@@QAEMPAVcPlanetRecord@SP@@PB_N@Z  00c62ff0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include

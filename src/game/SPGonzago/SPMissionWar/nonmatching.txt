@@ -1,2 +1,1 @@
 # va  diff-bytes  reason (compiled /O2 /MD /Gy /TP /arch:SSE /fp:fast)
-00c62ff0 337 war-target score: complete base score, empire filter, relationship gate, weaponry gate, city count and flag/home-planet result; named MissionWar fields. difftest WEAK (165 valid, 14.2% coverage; empire/relationship helpers opaque) flags: /O2 /MD /Gy /TP /arch:SSE /fp:fast

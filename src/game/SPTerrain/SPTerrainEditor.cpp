@@ -4504,15 +4504,19 @@ void cTerrainEditor_s00f6_9a30::DrawLayer(int, int, int, u32 layer)
         if (QUAD_QUEUE.empty())
             break;
         QueuedQuad_s00f6_b9a0 quad(QUAD_QUEUE.front());
-        if (quad.mDesc.mHandle && !(((const u8*)quad.mDesc.mHandle)[4] & 1))
-            return;
-        if (!quad.mDesc.mHandle || !(((const u8*)quad.mDesc.mHandle)[4] & 4)) {
-            if (quad.mnVertices)
-                TextureMapQuadRTT((u32)quad.mVertices, quad.mnVertices, quad.mFace, quad.mRaw, (u32)&quad.mDesc, (void*)quad.mLod, layer);
-            else
-                DrawBrush((u32)quad.mPolys, quad.mFace, quad.mRaw, &quad.mDesc, layer);
-            ((cTerrainEditorObj*)this)->MergeRectB(quad.mFace, quad.mRect);
+        if (quad.mDesc.mHandle) {
+            if (!(((const u8*)quad.mDesc.mHandle)[4] & 1))
+                return;
+            if (((const u8*)quad.mDesc.mHandle)[4] & 4) {
+                QUAD_QUEUE.pop_front();
+                continue;
+            }
         }
+        if (quad.mnVertices)
+            TextureMapQuadRTT((u32)quad.mVertices, quad.mnVertices, quad.mFace, quad.mRaw, (u32)&quad.mDesc, (void*)quad.mLod, layer);
+        else
+            DrawBrush((u32)quad.mPolys, quad.mFace, quad.mRaw, &quad.mDesc, layer);
+        ((cTerrainEditorObj*)this)->MergeRectB(quad.mFace, quad.mRect);
         QUAD_QUEUE.pop_front();
     }
 

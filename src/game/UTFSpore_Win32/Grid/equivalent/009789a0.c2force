@@ -1,3 +1,0 @@
-# 0x009789a0: c2's choices that make cl 15.00 build retail's bytes from Grid.cpp (tools/c2force/c2force.py)
-# c2force-format 1
-order ?SetSizeCachedActualForRow@WinGrid_s0097_7e50@@QAEXHHM@Z 15 25 < 24

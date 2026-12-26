@@ -1,2 +1,1 @@
 # source  symbol  va  flags   (proved equivalent, not byte-exact: tools/contrib/prove.py)
-../src/game/SPTerrain/SPTerrainEditor.cpp  ?DrawLayer@cTerrainEditor_s00f6_9a30@@UAEXHHHI@Z  00f6b9a0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
