@@ -3561,10 +3561,17 @@ struct SPVec;
 struct cBigList { void FUN_00b09340(Vector3* center, float radius, SPVec* found, bool, Vector3* speciesKey); };   // 0x00b09340
 struct S { void* FUN_00b90410(void* speciesKey); int FUN_00b8f860(); };       // 0x00b90410 species by key, 0x00b8f860 its id
 struct PlantObstacle;
-struct cPlantObstacles {                                                      // SP::ObstacleManager()
-    uint64_t MakeKey(uint32_t speciesId, uint32_t index);                     // 0x00b72410
-    const PlantObstacle* FindById(uint64_t id, int which);                    // 0x00b74e90
-};
+struct ObstacleMgr { int FindById(unsigned int* idLow, int idHigh, int id); };   // 0x00b74e90
+uint64_t __stdcall Fn_00b72410(uint32_t speciesId, uint32_t index);           // 0x00b72410
+// Both obstacle calls as this file makes them: on the manager, with the id as one 64-bit value.
+typedef uint64_t (__thiscall *MakeObstacleId_fn)(void* obstacles, uint32_t speciesId, uint32_t index);
+typedef const PlantObstacle* (__thiscall *FindObstacle_fn)(void* obstacles, uint64_t id, int which);
+static __forceinline FindObstacle_fn FindObstacle()
+{
+    union { int (__thiscall ObstacleMgr::*m)(unsigned int*, int, int); FindObstacle_fn f; } u;
+    u.m = &ObstacleMgr::FindById;
+    return u.f;
+}
 struct Owner; struct Src;
 void FUN_00accc30(Owner*, Src*);                                              // 0x00accc30
 extern const Key_s0107_1a00 kNoSpeciesKey;                                    // 0x016c6380
@@ -3602,8 +3609,8 @@ bool FUN_00e9c9a0(const Vector3& center, Vector3* pOut, float radius)
             FruitInstance* const fruit = *fruits.mpBegin;
             S* const species = (S*)((S*)SP::PlantSpeciesManager())->FUN_00b90410(&plantKey);
             if (fruit && species) {
-                const PlantObstacle* const plant = ((cPlantObstacles*)SP::ObstacleManager())->FindById(
-                    ((cPlantObstacles*)SP::ObstacleManager())->MakeKey(species->FUN_00b8f860(), fruit->mIndex), 0);
+                const PlantObstacle* const plant = FindObstacle()(SP::ObstacleManager(),
+                    ((MakeObstacleId_fn)&Fn_00b72410)(SP::ObstacleManager(), species->FUN_00b8f860(), fruit->mIndex), 0);
                 if (plant && !(plant->mFlags & 1)) {
                     *pOut = plant->mPosition;
                     found = true;
