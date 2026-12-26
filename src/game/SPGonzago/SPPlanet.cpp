@@ -3396,7 +3396,7 @@ struct cBigList
     char pad000[0x1e5f0];
     BigElem_s00b0_8670* mpBegin;                                      // +0x1e5f0
     BigElem_s00b0_8670* mpEnd;                                        // +0x1e5f4
-    void FUN_00b09340(Vector3* p, float radius, SPVec* out, bool full, Vector3* filter);
+    void FUN_00b09340(rw::math::fpu::Vector3Template<float, 0>* p, float radius, SPVec* out, bool full, rw::math::fpu::Vector3Template<float, 0>* filter);
 };
 struct FixedPool
 {
@@ -8453,7 +8453,7 @@ void cCreatureHitBoxes::FUN_00b091d0()
 }
 
 // @ 0x00b09340
-void cBigList::FUN_00b09340(Vector3* p, float radius, SPVec* out, bool full, Vector3* filter)
+void cBigList::FUN_00b09340(rw::math::fpu::Vector3Template<float, 0>* p, float radius, SPVec* out, bool full, rw::math::fpu::Vector3Template<float, 0>* filter)
 {
     const int n = (int)(mpEnd - mpBegin);
     if (n == 0)
@@ -8868,7 +8868,7 @@ void Mgr::UpdateFruit(int period)
             vec.mpBegin = (uint32_t *)buf;
             vec.mpEnd = (uint32_t *)buf;
             vec.mpCapacity = (uint32_t *)buf + 0x40;
-            ((cBigList *)this)->FUN_00b09340((Vector3 *)loc, 200.0f, &vec, false, 0);
+            ((cBigList *)this)->FUN_00b09340((rw::math::fpu::Vector3Template<float, 0>*)loc, 200.0f, &vec, false, 0);
             pBegin = (int *)vec.mpBegin;
             pEnd = (int *)vec.mpEnd;
         }
