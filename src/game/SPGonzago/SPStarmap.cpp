@@ -237,7 +237,7 @@ class cStarMap {
  public:
   uint8_t mPad00[0x20];
   Deque64<cStarRecord*> mTravelTrail;   // 0x20
-  float mTravelTrailLength;            // 0x50
+  int mTravelTrailLength;              // 0x50
   VEffect* mRelationshipScreenEffect;  // 0x54
   RBTree mObjectVisuals;               // 0x58
   uint32_t mVisualCount;               // 0x74
@@ -285,7 +285,6 @@ __forceinline void* cStarRecordRef_GetCommContext(void* ref)             // 0x00
 }
 __forceinline char FUN_01044bf0(cStarMap* self, cStarRecord* rec);    // 0x01044bf0
 __forceinline void* FUN_01045120(cStarMap* self, void* key, uint32_t id); // 0x01045120
-void   FUN_01043d10(void* x);                             // 0x01043d10
 class EmpireContext {
  public:
   void* GetSelectedRecord();                              // 0x00c30c60
@@ -2033,86 +2032,6 @@ void cStarMap::FilterHelperRemove(int filter)
   }
 }
 
-// @ 0x01045c80
-void cStarMap::FilterHelperTravelTrail(int filter)
-{
-  Deque64<cStarRecord*>& q = this->mTravelTrail;
-  uint32_t count = (uint32_t)(((q.mItEnd.mpCurrentArrayPtr - q.mItBegin.mpCurrentArrayPtr) >> 2) - 1) * 0x40
-                 + (uint32_t)((q.mItEnd.mpCurrent - q.mItEnd.mpBegin) >> 2)
-                 + (uint32_t)((q.mItBegin.mpEnd - q.mItBegin.mpCurrent) >> 2);
-  if (count <= 1)
-    return;
-
-  cStarRecord** it = q.mItEnd.mpCurrent;
-  cStarRecord** beginBlock = q.mItEnd.mpBegin;
-  cStarRecord** endBlock = q.mItEnd.mpEnd;
-  cStarRecord*** blockPtr = q.mItEnd.mpCurrentArrayPtr;
-  cStarRecord* prev = 0;
-  int index = 0;
-
-  while (it != q.mItBegin.mpCurrent) {
-    cStarRecord** cur = it;
-    if (it == beginBlock) {
-      cur = blockPtr[-1] + 0x40;
-    }
-    cStarRecord* rec = cur[-1];
-    if (it == beginBlock) {
-      beginBlock = blockPtr[-1];
-      blockPtr = blockPtr - 1;
-      it = beginBlock + 0x40;
-      endBlock = it;
-    }
-    it = it - 1;
-    if (it == q.mItBegin.mpCurrent)
-      break;
-
-    cur = it;
-    if (it == beginBlock)
-      cur = blockPtr[-1] + 0x40;
-    cStarRecord* next = cur[-1];
-    if (rec != next) {
-      uint32_t id = this->mVisualCount;
-      this->mVisualCount = id + 1;
-
-      VEffect* eff = 0;
-      if (filter == 0x166521a5 || filter == 0x70930c64 ||
-          filter == (int)0xc3f6ca28 || FUN_01044bf0(this, rec) != 0) {
-        EffectsMgr* mgr = EffectsManagerPtr();
-        if (mgr->Create(0x3ab4709, 0, &eff)) {
-          eff->SetVisible(false);
-          VisualCtx ctx;
-          ctx.mpEffect = 0;
-          ctx.mPad04 = 0;
-          ctx.mPad08 = 0;
-          ctx.mKind = 0;
-          BuildVisual(&ctx, rec);
-
-          RBNode node;
-          node.mpKey = (void*)id;
-          node.mValue.mpObject = eff;
-          node.mValue.mGroup = 0;
-          node.mValue.mFlags = 0;
-          this->mObjectVisuals.DoInsertValueImpl((const uint32_t*)&node.mpKey, false);
-
-          if (id != 0) {
-            VEffect* obj = (VEffect*)FUN_01045120(this, rec->mpInstance, id);
-            if (obj != 0) {
-              float f = ((float)index / this->mTravelTrailLength) * -0.45f + 0.5f;
-              obj->SetParam(4, &f, 1);
-              void* cities = 0;
-              cCivData_GetCitiesOverload((void*)rec, 0.1f, &cities);
-              FUN_01043d10(cities);
-              obj->SetParam(0xd, cities, 0);
-            }
-          }
-        }
-      }
-      ++index;
-    }
-  }
-}
-
-struct PtrVectorOwner_s01045f90 { int FUN_00baf460(StarVector_s01047000* out); };   // 0x00baf460, the visited stars
 __forceinline int CreateStarVisual_s01045f90(cStarMap* map, StarRecord_s01047000* star, uint32_t filter, uint32_t effect)
 {
     StarVisual_s01047000 visual;
@@ -2132,6 +2051,85 @@ __forceinline int CreateStarVisual_s01045f90(cStarMap* map, StarRecord_s01047000
     return 0;
 }
 
+// Reverse walk over the trail, as eastl::reverse_iterator<deque::iterator> does it.
+struct TrailReverse_s01045c80 {
+    cStarRecord**  mpCurrent;
+    cStarRecord**  mpBegin;
+    cStarRecord**  mpEnd;
+    cStarRecord*** mpCurrentArrayPtr;
+
+    TrailReverse_s01045c80(DequeIter<cStarRecord*> from)
+        : mpCurrent(from.mpCurrent), mpBegin(from.mpBegin), mpEnd(from.mpEnd), mpCurrentArrayPtr(from.mpCurrentArrayPtr) {}
+    __forceinline TrailReverse_s01045c80& operator--()
+    {
+        if (mpCurrent == mpBegin) {
+            mpBegin = *--mpCurrentArrayPtr;
+            mpEnd = mpBegin + 0x40;
+            mpCurrent = mpEnd;
+        }
+        --mpCurrent;
+        return *this;
+    }
+    __forceinline cStarRecord* Previous() const
+    {
+        TrailReverse_s01045c80 previous(*this);
+        --previous;
+        return *previous.mpCurrent;
+    }
+};
+__forceinline uint32_t TrailSize_s01045c80(const Deque64<cStarRecord*>& trail)
+{
+    return (uint32_t)(((trail.mItEnd.mpCurrentArrayPtr - trail.mItBegin.mpCurrentArrayPtr) - 1) * 0x40 +
+                 (trail.mItEnd.mpCurrent - trail.mItEnd.mpBegin) + (trail.mItBegin.mpEnd - trail.mItBegin.mpCurrent));
+}
+struct FloatVector_s01045c80 {                              // eastl::vector<float, sp_vector_allocator>
+    float*   mpBegin;
+    float*   mpEnd;
+    float*   mpCapacity;
+    uint32_t mAllocator[2];
+    FloatVector_s01045c80() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
+    ~FloatVector_s01045c80()
+    {
+        if (mpBegin && ((int*)mpBegin)[-1])
+            operator_delete_arr(mpBegin);
+    }
+};
+extern "C" void FUN_01043d10(const float* from, const float* to, float step, FloatVector_s01045c80* points);   // 0x01043d10
+extern const float kPointOne;                               // 0x01488874
+
+__forceinline float Lerp_s01045c80(float from, float to, float t) { return from + (to - from) * t; }
+
+// @ 0x01045c80
+void cStarMap::FilterHelperTravelTrail(int filter)
+{
+    if (!(TrailSize_s01045c80(mTravelTrail) > 1))
+        return;
+
+    int age = 0;
+    for (TrailReverse_s01045c80 it(mTravelTrail.mItEnd); it.mpCurrent != mTravelTrail.mItBegin.mpCurrent; ++age) {
+        cStarRecord* const star = it.Previous();
+        --it;
+        if (it.mpCurrent == mTravelTrail.mItBegin.mpCurrent)
+            break;
+        cStarRecord* const next = it.Previous();
+        if (star != next) {
+            const int id = CreateStarVisual_s01045f90(this, (StarRecord_s01047000*)star, filter, 0x3ab4709);
+            if (id) {
+                IEffectInst* const line = (IEffectInst*)((SP::cStarMap_s0104_4360*)this)->FindValue(((StarRecord_s01047000*)star)->mKey, id);
+                if (line) {
+                    const float fade = (float)age / (float)mTravelTrailLength * -0.45f;
+        const float alpha = fade + 0.5f;
+                    line->SetVertices(4, &alpha, 1);
+                    FloatVector_s01045c80 points;
+                    FUN_01043d10(((SP::cCivData_s0104_4360*)star)->GetCityPosition(), ((SP::cCivData_s0104_4360*)next)->GetCityPosition(), kPointOne, &points);
+                    line->SetVertices(0xd, points.mpBegin, (int)(points.mpEnd - points.mpBegin));
+                }
+            }
+        }
+    }
+}
+
+struct PtrVectorOwner_s01045f90 { int FUN_00baf460(StarVector_s01047000* out); };   // 0x00baf460, the visited stars
 // @ 0x01045f90
 void cStarMap::FilterHelperVisited(uint32_t filter)
 {
