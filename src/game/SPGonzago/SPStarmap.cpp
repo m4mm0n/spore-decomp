@@ -1816,54 +1816,104 @@ namespace ContainerWriter {
 template bool WriteContents<List<Object<Record<4> > >, Deque<List<Object<Record<4> > >::Element> >(Writer*, const char*, const Deque<List<Object<Record<4> > >::Element>*);
 }  // namespace ContainerWriter
 
-// @ 0x01045740
-VEffect* cStarMap::CreateVisual(cStarRecord* rec, int kind, int key, int group, bool flagA, bool flagB)
+struct false_type_s01047000 {};                             // eastl::false_type: the multimap insert's by-value tag
+struct EffectRef_s01047000 {                                // EA::AutoRefCount<IVisualEffect>
+    IEffect* mpObject;
+    EffectRef_s01047000() : mpObject(0) {}
+    EffectRef_s01047000(const EffectRef_s01047000& other) : mpObject(other.mpObject)
+    {
+        if (mpObject)
+            mpObject->AddRef();
+    }
+    ~EffectRef_s01047000() { if (mpObject) mpObject->Release(); }
+    IEffect** ResetOut()
+    {
+        if (mpObject) {
+            IEffect* const old = mpObject;
+            mpObject = 0;
+            old->Release();
+        }
+        return &mpObject;
+    }
+};
+struct StarVisual_s01047000 {
+    EffectRef_s01047000 mEffect;                            // +0x00
+    int      mId;                                           // +0x04
+    int      mGroup;                                        // +0x08
+    int      mKind;                                         // +0x0c
+    uint8_t  mFlags;                                        // +0x10
+};
+struct StarVisualPair_s01047000 {
+    uint32_t             mKey;                              // +0x00
+    StarVisual_s01047000 mVisual;                           // +0x04
+    StarVisualPair_s01047000(const uint32_t& key, const StarVisual_s01047000& visual) : mKey(key), mVisual(visual) {}
+};
+struct StarRecord_s01047000 {
+    virtual int AddRef();
+    virtual int Release();
+    uint8_t  pad04[0x70 - 4];
+    uint32_t mKey;                                          // +0x70
+};
+struct StarVector_s01047000 {                               // eastl::vector<AutoRefCount<cStarRecord>, sp_vector_allocator>
+    StarRecord_s01047000** mpBegin;
+    StarRecord_s01047000** mpEnd;
+    StarRecord_s01047000** mpCapacity;
+    uint32_t mAllocator[2];
+    StarVector_s01047000() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
+    ~StarVector_s01047000()
+    {
+        StarRecord_s01047000** const last = mpEnd;
+        for (StarRecord_s01047000** it = mpBegin; it < last; ++it) {
+            if (*it)
+                (*it)->Release();
+        }
+        if (mpBegin && ((int*)mpBegin)[-1])
+            operator_delete_arr(mpBegin);
+    }
+};
+typedef RBTree::iterator (RBTree::*InsertVisual_s01047000)(const StarVisualPair_s01047000&, false_type_s01047000);
+// Starts the effect of a prepared visual, places it on its star or planet and files it.
+__forceinline void ShowVisual_s01047000(cStarMap* map, StarVisual_s01047000& visual, uint32_t key)
 {
-  uint32_t id = this->mVisualCount;
-  this->mVisualCount = id + 1;
+    visual.mEffect.mpObject->Init(0);
+    map->BuildVisual((VisualCtx*)&visual, (void*)key);
+    StarVisualPair_s01047000 entry(key, visual);
+    (map->mObjectVisuals.*(InsertVisual_s01047000)&RBTree::DoInsertValueImpl)(entry, false_type_s01047000());
+}
+__forceinline bool IsStarShown_s01047000(cStarMap* map, void* star)
+{
+    return (uint8_t)((SP::cStarMap_s0104_4360*)map)->FUN_01044bf0((SP::cCivData_s0104_4360*)star) != 0;
+}
 
-  void* commCtx = 0;
-  if (rec == 0) {
-    commCtx = rec ? (void*)rec->mpInstance : 0;
-  } else {
-    commCtx = cStarRecordRef_GetCommContext(rec);
-  }
-
-  if (rec != 0 &&
-      key != 0x166521a5 && key != 0x70930c64 &&
-      key != (int)0xc3f6ca28 &&
-      group != 0x7c2917e7 && group != 0x41bc3bc4 &&
-      FUN_01044bf0(this, rec) == 0) {
+// @ 0x01045740
+// `planet` is the planet record to mark, or 0 to mark the star itself.
+VEffect* cStarMap::CreateVisual(cStarRecord* star, int planet, int filter, int effect, bool flagA, bool flagB)
+{
+    StarVisual_s01047000 visual;
+    visual.mId = mVisualCount++;
+    visual.mGroup = filter;
+    visual.mFlags = 0;
+    uint32_t key;
+    if (planet) {
+        visual.mKind = 0;
+        key = (uint32_t)cStarRecordRef_GetCommContext((void*)planet);
+    } else {
+        visual.mKind = 1;
+        key = ((StarRecord_s01047000*)star)->mKey;
+    }
+    if (star && filter != 0x166521a5 && filter != 0x70930c64 && filter != (int)0xc3f6ca28 &&
+        effect != 0x7c2917e7 && effect != 0x41bc3bc4 && !IsStarShown_s01047000(this, star))
+        return 0;
+    if (flagA)
+        visual.mFlags |= 1;
+    if (flagB)
+        visual.mFlags |= 2;
+    IEffectsManager* const effects = EffectsManager();
+    if (effects->Create(effect, 0, visual.mEffect.ResetOut())) {
+        ShowVisual_s01047000(this, visual, key);
+        return (VEffect*)visual.mId;
+    }
     return 0;
-  }
-
-  VisualCtx ctx;
-  ctx.mpEffect = 0;
-  ctx.mPad04 = 0;
-  ctx.mPad08 = 0;
-  ctx.mKind = kind;
-  (void)commCtx;
-
-  if (flagA) ctx.mPad04 |= 1;
-  if (flagB) ctx.mPad04 |= 2;
-
-  EffectsMgr* mgr = EffectsManagerPtr();
-  VEffect* eff = 0;
-  if (!mgr->Create((uint32_t)group, 0, &eff))
-    return 0;
-
-  eff->SetVisible(false);
-  BuildVisual(&ctx, rec);
-
-  // store into the map keyed by the object pointer
-  RBNode node;
-  node.mpKey = (void*)id;
-  node.mValue.mpObject = eff;
-  node.mValue.mGroup = (uint32_t)group;
-  node.mValue.mFlags = 0;
-  this->mObjectVisuals.DoInsertValueImpl((const uint32_t*)&node.mpKey, false);
-
-  return eff;
 }
 
 // @ 0x010458f0
@@ -1873,37 +1923,9 @@ VEffect* cStarMap::CreateStarRecordVisual(cStarRecord* rec, int key, int group)
 }
 
 // @ 0x01045910
-VEffect* cStarMap::CreatePlanetRecordVisual(cStarRecord* rec, int key, int group, bool flagA, bool flagB)
+VEffect* cStarMap::CreatePlanetRecordVisual(cStarRecord* planet, int filter, int effect, bool flagA, bool flagB)
 {
-  uint32_t id = this->mVisualCount;
-  this->mVisualCount = id + 1;
-
-  void* instance = (rec != 0) ? rec->mpInstance : 0;
-
-  VisualCtx ctx;
-  ctx.mpEffect = 0;
-  ctx.mPad04 = 0;
-  ctx.mPad08 = 0;
-  ctx.mKind = 0;
-  if (flagA) ctx.mPad04 |= 1;
-  if (flagB) ctx.mPad04 |= 2;
-
-  EffectsMgr* mgr = EffectsManagerPtr();
-  VEffect* eff = 0;
-  if (!mgr->Create((uint32_t)group, 0, &eff))
-    return 0;
-
-  eff->SetVisible(false);
-  BuildVisual(&ctx, rec);
-  (void)instance;
-
-  RBNode node;
-  node.mpKey = (void*)id;
-  node.mValue.mpObject = eff;
-  node.mValue.mGroup = (uint32_t)group;
-  node.mValue.mFlags = 0;
-  this->mObjectVisuals.DoInsertValueImpl((const uint32_t*)&node.mpKey, false);
-  return eff;
+    return CreateVisual(0, (int)planet, filter, effect, flagA, flagB);
 }
 
 // @ 0x01045a60
@@ -2090,63 +2112,34 @@ void cStarMap::FilterHelperTravelTrail(int filter)
   }
 }
 
+struct PtrVectorOwner_s01045f90 { int FUN_00baf460(StarVector_s01047000* out); };   // 0x00baf460, the visited stars
+__forceinline int CreateStarVisual_s01045f90(cStarMap* map, StarRecord_s01047000* star, uint32_t filter, uint32_t effect)
+{
+    StarVisual_s01047000 visual;
+    visual.mId = map->mVisualCount++;
+    const uint32_t key = star->mKey;
+    visual.mGroup = filter;
+    visual.mFlags = 0;
+    visual.mKind = 1;
+    if (filter != 0x166521a5 && filter != 0x70930c64 && filter != 0xc3f6ca28 && !IsStarShown_s01047000(map, star))
+        return 0;
+    visual.mFlags |= 2;
+    IEffectsManager* const effects = EffectsManager();
+    if (effects->Create(effect, 0, visual.mEffect.ResetOut())) {
+        ShowVisual_s01047000(map, visual, key);
+        return visual.mId;
+    }
+    return 0;
+}
+
 // @ 0x01045f90
 void cStarMap::FilterHelperVisited(uint32_t filter)
 {
-  PtrVector visited;
-  visited.mpBegin = 0;
-  visited.mpEnd = 0;
-  visited.mpCap = 0;
-
-  ((void(__cdecl*)(PtrVector*))SP::StarManager)(&visited);
-  if (FUN_00baf460(&visited) != 0) {
-    for (void** p = visited.mpBegin; p != visited.mpEnd; ++p) {
-      cStarRecord* rec = (cStarRecord*)*p;
-      uint32_t id = this->mVisualCount;
-      this->mVisualCount = id + 1;
-      void* instance = rec->mpInstance;
-
-      VEffect* eff = 0;
-      if (filter == 0x166521a5 || filter == 0x70930c64 ||
-          filter == (uint32_t)0xc3f6ca28 || FUN_01044bf0(this, rec) != 0) {
-        EffectsMgr* mgr = EffectsManagerPtr();
-        if (eff != 0) {
-          eff->Release();
-          eff = 0;
-        }
-        if (mgr->Create(0xbfdea3f7, 0, &eff)) {
-          eff->SetVisible(false);
-          VisualCtx ctx;
-          ctx.mpEffect = eff;
-          ctx.mPad04 = 0;
-          ctx.mPad08 = 0;
-          ctx.mKind = 0;
-          BuildVisual(&ctx, instance);
-
-          RBNode node;
-          node.mpKey = instance;
-          node.mValue.mpObject = eff;
-          node.mValue.mGroup = filter;
-          node.mValue.mFlags = 0;
-          if (eff != 0)
-            eff->v00();                 // AddRef before publishing
-          this->mObjectVisuals.DoInsertValueImpl((const uint32_t*)&node.mpKey, false);
-          if (eff != 0)
-            eff->Release();
-        }
-      }
-      if (eff != 0)
-        eff->Release();
+    StarVector_s01047000 stars;
+    if (((PtrVectorOwner_s01045f90*)SP::StarManager())->FUN_00baf460(&stars)) {
+        for (StarRecord_s01047000** it = stars.mpBegin, ** end = stars.mpEnd; it != end; ++it)
+            CreateStarVisual_s01045f90(this, *it, filter, 0xbfdea3f7);
     }
-  }
-
-  for (void** p = visited.mpBegin; p != visited.mpEnd; ++p) {
-    cStarRecord* rec = (cStarRecord*)*p;
-    if (rec != 0)
-      rec->Release();
-  }
-  if (visited.mpBegin != 0 && ((uint32_t*)visited.mpBegin)[-1] != 0)
-    operator_delete__(visited.mpBegin);
 }
 
 // @ 0x01046160
@@ -2642,38 +2635,6 @@ static CSingleton* GetSingleton_s01047300()
 struct cSim;
 extern "C" bool  FUN_00c8bb00(cSim* sim) throw(...);                  // 0x00c8bb00
 extern "C" float FUN_00c8c5d0(cSim* sim, int* outEmpire) throw(...);  // 0x00c8c5d0
-struct false_type_s01047000 {};                             // eastl::false_type: the multimap insert's by-value tag
-struct EffectRef_s01047000 {                                // EA::AutoRefCount<IVisualEffect>
-    IEffect* mpObject;
-    EffectRef_s01047000() : mpObject(0) {}
-    EffectRef_s01047000(const EffectRef_s01047000& other) : mpObject(other.mpObject)
-    {
-        if (mpObject)
-            mpObject->AddRef();
-    }
-    ~EffectRef_s01047000() { if (mpObject) mpObject->Release(); }
-    IEffect** ResetOut()
-    {
-        if (mpObject) {
-            IEffect* const old = mpObject;
-            mpObject = 0;
-            old->Release();
-        }
-        return &mpObject;
-    }
-};
-struct StarVisual_s01047000 {
-    EffectRef_s01047000 mEffect;                            // +0x00
-    int      mId;                                           // +0x04
-    int      mGroup;                                        // +0x08
-    int      mKind;                                         // +0x0c
-    uint8_t  mFlags;                                        // +0x10
-};
-struct StarVisualPair_s01047000 {
-    uint32_t             mKey;                              // +0x00
-    StarVisual_s01047000 mVisual;                           // +0x04
-    StarVisualPair_s01047000(const uint32_t& key, const StarVisual_s01047000& visual) : mKey(key), mVisual(visual) {}
-};
 struct StarSearch_s01047000 {                               // SP::cStarManager::tStarSearchCriteria
     uint32_t mStarTypes;                                    // +0x00
     uint32_t mSolarTech;                                    // +0x04
@@ -2683,29 +2644,6 @@ struct StarSearch_s01047000 {                               // SP::cStarManager:
     float    mMaxTravelDistance;                            // +0x14
     uint32_t mNumJumps;                                     // +0x18
     StarSearch_s01047000() : mStarTypes(0x1fff), mMiscFilters(0), mMinRadius(-1.0f), mMaxRadius(-1.0f), mMaxTravelDistance(-1.0f), mNumJumps(0) {}
-};
-struct StarRecord_s01047000 {
-    virtual int AddRef();
-    virtual int Release();
-    uint8_t  pad04[0x70 - 4];
-    uint32_t mKey;                                          // +0x70
-};
-struct StarVector_s01047000 {                               // eastl::vector<AutoRefCount<cStarRecord>, sp_vector_allocator>
-    StarRecord_s01047000** mpBegin;
-    StarRecord_s01047000** mpEnd;
-    StarRecord_s01047000** mpCapacity;
-    uint32_t mAllocator[2];
-    StarVector_s01047000() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
-    ~StarVector_s01047000()
-    {
-        StarRecord_s01047000** const last = mpEnd;
-        for (StarRecord_s01047000** it = mpBegin; it < last; ++it) {
-            if (*it)
-                (*it)->Release();
-        }
-        if (mpBegin && ((int*)mpBegin)[-1])
-            operator_delete_arr(mpBegin);
-    }
 };
 struct StarGrid {                                           // the star manager's search, in _at_00bb0000.cpp
     void FUN_00bb1080(float* pos, void* criteria, struct EAVec* out);  // 0x00bb1080
@@ -2733,34 +2671,8 @@ struct cStarMap_s01047000 {
     RBTree   mObjectVisuals;                                // +0x58
     int      mVisualCount;                                  // +0x74
 
-    int  CreateCaptureBar(StarRecord_s01047000* star, uint32_t effect, int group);
     void FilterHelpMiniCaptureBars();
 };
-typedef RBTree::iterator (RBTree::*InsertVisual_s01047000)(const StarVisualPair_s01047000&, false_type_s01047000);
-
-__forceinline int cStarMap_s01047000::CreateCaptureBar(StarRecord_s01047000* star, uint32_t effect, int group)
-{
-    StarVisual_s01047000 visual;
-    visual.mId = mVisualCount++;
-    const uint32_t key = star->mKey;
-    visual.mGroup = group;
-    visual.mFlags = 0;
-    visual.mKind = 1;
-    if (!(uint8_t)((SP::cStarMap_s0104_4360*)this)->FUN_01044bf0((SP::cCivData_s0104_4360*)star))
-        return 0;
-    visual.mFlags |= 2;
-    IEffectsManager* const effects = EffectsManager();
-    if (effects->Create(effect, 0, visual.mEffect.ResetOut())) {
-        visual.mEffect.mpObject->Init(0);
-        ((cStarMap*)this)->BuildVisual((VisualCtx*)&visual, (void*)key);
-        {
-            StarVisualPair_s01047000 entry(key, visual);
-            (mObjectVisuals.*(InsertVisual_s01047000)&RBTree::DoInsertValueImpl)(entry, false_type_s01047000());
-        }
-        return visual.mId;
-    }
-    return 0;
-}
 
 __forceinline cPropView* NewPropView_s01047000()
 {
@@ -2786,7 +2698,7 @@ void cStarMap_s01047000::FilterHelpMiniCaptureBars()
         const uint32_t starKey = star->mKey;
         if (((SP::cStarMap_s0104_4360*)this)->FindEntryByLongId(starKey, 0xff8bbb2b, 0xffffffff))
             continue;
-        const int id = CreateCaptureBar(star, 0xff8bbb2b, 0xafd54838);
+        const int id = CreateStarVisual_s01045f90((cStarMap*)this, star, 0xafd54838, 0xff8bbb2b);
         const uint32_t key = star->mKey;
         if (!g_Singleton)
             g_Singleton = (CSingleton*)NewPropView_s01047000();
