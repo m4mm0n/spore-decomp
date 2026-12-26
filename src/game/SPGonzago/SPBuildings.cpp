@@ -2401,56 +2401,79 @@ bool cOwnerT::func7Ch(void* pPlanet)
 }
 
 static __forceinline void* GonzagoPhysicsView() { return (void*)::SP::GonzagoPhysics(); }
+// The owner's model set (+0x1ec): it hands out the entries whose models are still waiting for a position.
+struct cModelRef_bcda90 {
+    virtual void Slot00();
+    virtual void AddRef();                                                // +0x04
+    virtual void Release();                                               // +0x08
+};
+struct cKeyedModel_bcda90 {
+    virtual void Slot00(); virtual void Slot04(); virtual void Slot08();
+    virtual cModelRef_bcda90* AsInterface(u32 id);                        // +0x0c
+};
+struct cModelOwner_bcda90 {
+    virtual void Slot00(); virtual void Slot04(); virtual void Slot08();
+    virtual SP::cSpatialObject* AsInterface(u32 id);                      // +0x0c
+};
+struct cModelEntry_bcda90 {
+    u8 pad_00[0xc];
+    cKeyedModel_bcda90 mKeyed;                                            // +0x0c
+};
+struct cModelSet_bcda90 {
+    virtual void S00(); virtual void S01(); virtual void S02(); virtual void S03(); virtual void S04(); virtual void S05();
+    virtual void S06(); virtual void S07(); virtual void S08(); virtual void S09(); virtual void S10(); virtual void S11();
+    virtual void S12(); virtual void S13(); virtual void S14(); virtual void S15(); virtual void S16(); virtual void S17();
+    virtual void S18(); virtual void S19(); virtual void S20(); virtual void S21(); virtual void S22(); virtual void S23();
+    virtual cModelEntry_bcda90* GetEntry(int index);                      // +0x60
+    virtual void S25(); virtual void S26();
+    virtual int FindEntry(int kind, int start);                           // +0x6c
+    virtual void S28(); virtual void S29();
+    virtual void Remove(cModelRef_bcda90* pModel);                        // +0x78
+};
+static __forceinline cSPVector3 Scaled_bcda90(const cSPVector3& v, float f) { return cSPVector3(v.x * f, v.y * f, v.z * f); }
+static __forceinline cSPVector3 Sum_bcda90(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x + b.x, a.y + b.y, a.z + b.z); }
+static __forceinline float Length_bcda90(const cSPVector3& v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z + 1.0e-8f); }
+static __forceinline cSPVector3 Normalized_bcda90(const cSPVector3& v) { return Scaled_bcda90(v, 1.0f / Length_bcda90(v)); }
+
 // @ 0x00bcda90
 void cOwnerT::RefreshModelKeys()
 {
-    if (mpField_1ec == 0) return;
-    for (;;) {
-        int idx = ((int (__thiscall*)(void*, int, int))vc(mpField_1ec, 0x6c))(mpField_1ec, 0, 8);
-        if (idx == -1) break;
-        void* entry = ((void* (__thiscall*)(void*, int))vc(mpField_1ec, 0x60))(mpField_1ec, idx);
-        if (entry == 0) continue;
-        void* obj = ((void* (__thiscall*)(void*, void*))vc(*(void**)((u8*)entry + 0xc), 0xc))(
-            *(void**)((u8*)entry + 0xc), (void*)0x73905ae);
-        if (obj == 0) continue;
-        ((void (__thiscall*)(void*))vc(obj, 4))(obj);
-        ((void (__thiscall*)(void*, void*))vc(mpField_1ec, 0x78))(mpField_1ec, obj);
-        void* a = ((void* (__thiscall*)(void*))FUN_00c6f660)(obj);
-        if (a == 0) {
-            ((void (__thiscall*)(void*))vc(obj, 8))(obj);
-            continue;
+    if (!mpField_1ec)
+        return;
+    int index;
+    do {
+        index = ((cModelSet_bcda90*)mpField_1ec)->FindEntry(8, 0);
+        if (index != -1) {
+            cModelEntry_bcda90* const entry = ((cModelSet_bcda90*)mpField_1ec)->GetEntry(index);
+            if (!entry)
+                continue;
+            cModelRef_bcda90* const model = entry->mKeyed.AsInterface(0x73905ae);
+            if (!model)
+                continue;
+            model->AddRef();
+            ((cModelSet_bcda90*)mpField_1ec)->Remove(model);
+            cModelOwner_bcda90* const owner = ((cModelOwner_bcda90* (__thiscall*)(void*))FUN_00c6f660)(model);
+            if (owner) {
+                SP::cSpatialObject* const object = owner->AsInterface(0x01186577);
+                if (object) {
+                    SP::cSpatialObject* const spatial = (SP::cSpatialObject*)pad_034;
+                    object->SetPosition(spatial->GetPosition());
+                    object->SetOrientation(spatial->GetOrientation());
+                    ((u8*)object)[0x71] = 0;
+
+                    // Throw it forwards and up, away from the planet's centre.
+                    const cSPVector3 up = Normalized_bcda90(spatial->GetPosition());
+                    spatial->GetFacing();
+                    const cSPVector3 direction = Sum_bcda90(spatial->GetFacing(), Scaled_bcda90(up, 0.5f));
+                    const cSPVector3 heading(direction);
+                    const cSPVector3 impulse = Scaled_bcda90(Normalized_bcda90(heading), gModelDirectionScale);
+                    SP::GonzagoPhysics()->ApplyImpulse(object, impulse, false);
+                    SP::GonzagoPhysics()->IgnoreCollisions(spatial, object, 2.0f);
+                }
+            }
+            model->Release();
         }
-        void* t = ((void* (__thiscall*)(void*, void*))vc(a, 0xc))(a, (void*)0x01186577);
-        if (t == 0) {
-            ((void (__thiscall*)(void*))vc(obj, 8))(obj);
-            continue;
-        }
-        u8* self34 = (u8*)this + 0x34;
-        ((void (__thiscall*)(void*, void*))vc(t, 0x38))(t,
-            ((void* (__thiscall*)(void*))vc(self34, 0x2c))(self34));
-        ((void (__thiscall*)(void*, void*))vc(t, 0x3c))(t,
-            ((void* (__thiscall*)(void*))vc(self34, 0x30))(self34));
-        *(u8*)((u8*)t + 0x71) = 0;
-        float* v = (float*)((void* (__thiscall*)(void*))vc(self34, 0x2c))(self34);
-        float inv = 1.0f / (float)sqrt((double)(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + 1e-8f));
-        Vec3 n;
-        ((void (__thiscall*)(void*, Vec3*))vc(self34, 0x5c))(self34, &n);
-        Vec3 n2;
-        ((void (__thiscall*)(void*, Vec3*))vc(self34, 0x5c))(self34, &n2);
-        float ax = n2.x + n.x;
-        float ay = n2.y + n.y;
-        float az = n2.z + n.z;
-        float inv2 = 1.0f / (float)sqrt((double)(ax * ax + ay * ay + az * az + 1e-8f));
-        Vec3 dir;
-        dir.x = (ax * inv2) * gModelDirectionScale;
-        dir.y = (ay * inv2) * gModelDirectionScale;
-        dir.z = (az * inv2) * gModelDirectionScale;
-        dir.w = 0.0f;
-        ((SP::cGonzagoPhysics*)::SP::GonzagoPhysics())->ApplyImpulse((SP::cSpatialObject*)t, *(const cSPVector3*)&dir, false);
-        ((SP::cGonzagoPhysics*)::SP::GonzagoPhysics())->IgnoreCollisions((SP::cSpatialObject*)self34, (SP::cSpatialObject*)t, 2.0f);
-        (void)inv;
-        ((void (__thiscall*)(void*))vc(obj, 8))(obj);
-    }
+    } while (index != -1);
 }
 
 // ---- items of slice s00bcd2a0 (GetLookTarget) begin

@@ -875,53 +875,61 @@ bool DatabasePackedFile::RemoveRecord(const Key* key)
 // @ 0x006bcea0
 bool DatabasePackedFile::WriteIndex()
 {
-    if (mnAccessFlags == 0 || (mnAccessFlags & 2) == 0 || !mbIndexDirty)
-        return true;
-    uint32 n = mpIndex->GetSize();
-    void* pData = 0;
-    uint32 nSize = 0;
-    if (!mpIndex->WriteToMemory(&pData, &nSize, n, 1))
-        return false;
-    uint32 oldSize = mHeaderInfo[11];
-    mbHeaderDirty = true;
-    bool result;
-    if (nSize == 0) {
-        result = FreeSpace(mHeaderInfo[8], mHeaderInfo[9], oldSize, 0, 0);
-        mHeaderInfo[11] = 0; mHeaderInfo[9] = 0; mHeaderInfo[8] = 0; mHeaderInfo[10] = 0;
-        if (result)
-            mbIndexDirty = false;
-    } else {
-        mHeaderInfo[10] = n;
-        mHeaderInfo[11] = nSize;
-        bool proceed = true;
-        result = true;
-        if (nSize != oldSize || (mnHoleFlags & 0x10) != 0) {
-            result = FreeSpace(mHeaderInfo[8], mHeaderInfo[9], oldSize, 0, 0);
-            if (!result) {
-                proceed = false;
+    bool result = true;
+    if (mnAccessFlags != 0 && (mnAccessFlags & 2) != 0 && mbIndexDirty) {
+        const uint32 n = mpIndex->GetSize();
+        void* pData = 0;
+        uint32 nSize = 0;
+        result = mpIndex->WriteToMemory(&pData, &nSize, n, 1);
+        if (result) {
+            const uint32 oldSize = mHeaderInfo[11];
+            mbHeaderDirty = true;
+            if (nSize == 0) {
+                result = FreeSpace(mHeaderInfo[8], mHeaderInfo[9], oldSize, 0, 0);
+                mHeaderInfo[10] = 0;
+                mHeaderInfo[8] = 0;
+                mHeaderInfo[9] = 0;
+                mHeaderInfo[11] = 0;
             } else {
-                mHeaderInfo[8] = 0; mHeaderInfo[9] = 0;
-                uint64 allocPos = 0;
-                result = AllocateSpace(&allocPos, mHeaderInfo[11], 0);
-                mHeaderInfo[8] = (uint32)allocPos;
-                mHeaderInfo[9] = (uint32)(allocPos >> 32);
-                if (!result) {
-                    mHeaderInfo[10] = 0; mHeaderInfo[8] = 0; mHeaderInfo[9] = 0; mHeaderInfo[11] = 0;
-                    proceed = false;
+                mHeaderInfo[10] = n;
+                mHeaderInfo[11] = nSize;
+                if (nSize != oldSize || (mnHoleFlags & 0x10) != 0) {
+                    result = FreeSpace(mHeaderInfo[8], mHeaderInfo[9], oldSize, 0, 0);
+                    if (result) {
+                        mHeaderInfo[8] = 0;
+                        mHeaderInfo[9] = 0;
+                        uint64 position = 0;
+                        result = AllocateSpace(&position, mHeaderInfo[11], 0);
+                        mHeaderInfo[8] = (uint32)position;
+                        mHeaderInfo[9] = (uint32)(position >> 32);
+                        if (!result) {
+                            mHeaderInfo[10] = 0;
+                            mHeaderInfo[8] = 0;
+                            mHeaderInfo[9] = 0;
+                            mHeaderInfo[11] = 0;
+                        }
+                    }
+                }
+                if (result) {
+                    const bool written = WriteFileSpan(pData, mHeaderInfo[8], mHeaderInfo[9], nSize);
+                    result = written;
+                    if (!written) {
+                        const uint64 indexPosition = *(const uint64*)&mHeaderInfo[8];
+                        if (indexPosition != 0) {
+                            FreeSpace((uint32)indexPosition, (uint32)(indexPosition >> 32), mHeaderInfo[11], 0, 0);
+                            mHeaderInfo[10] = 0;
+                            mHeaderInfo[8] = 0;
+                            mHeaderInfo[9] = 0;
+                            mHeaderInfo[11] = 0;
+                        }
+                    }
                 }
             }
-        }
-        if (proceed) {
-            result = WriteFileSpan(pData, mHeaderInfo[8], mHeaderInfo[9], nSize);
-            if (result) {
+            if (result)
                 mbIndexDirty = false;
-            } else if ((mHeaderInfo[8] | mHeaderInfo[9]) != 0) {
-                FreeSpace(mHeaderInfo[8], mHeaderInfo[9], mHeaderInfo[11], 0, 0);
-                mHeaderInfo[11] = 0; mHeaderInfo[9] = 0; mHeaderInfo[8] = 0; mHeaderInfo[10] = 0;
-            }
+            mpAllocator->Free(pData, 0);
         }
     }
-    mpAllocator->Free(pData, 0);
     return result;
 }
 

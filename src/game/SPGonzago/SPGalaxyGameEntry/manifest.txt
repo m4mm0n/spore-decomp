@@ -315,3 +315,4 @@
 ../src/game/SPGonzago/SPGalaxyGameEntry.cpp  ?UpdateNavigationControls@cGalaxyGameEntryUIStateMachine_s00de_f400@SP@@QAEXXZ  00def8c0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/SPGonzago/SPGalaxyGameEntry.cpp  ?FUN_00de0bc0@cGalaxyGameEntryImpl@@QAEXIII@Z  00de0bc0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/SPGonzago/SPGalaxyGameEntry.cpp  ?SetDisplayedEntry@cGalaxyGameEntryImpl_s00df_6db0@@QAEXPAVcGalaxyGameEntry@@@Z  00df7c20  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
+../src/game/SPGonzago/SPGalaxyGameEntry.cpp  ?FUN_00de9a00@cAssetBrowser@@QAE_NIPAVcUIMessage@@@Z  00de9a00  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include

@@ -6184,45 +6184,45 @@ float FUN_00b3dfa0(const Vector3_s00b3dfa0* p1, const Vector3_s00b3dfa0* p2, con
     return sqrtf(ey * ey + (ez * ez + ex * ex));
 }
 
+// Vector helpers of the sphere contact below.
+static __forceinline Vector3_s00b3dfa0 Subtract_s00b3e3e0(const cSPVector3& a, const cSPVector3& b)
+{
+    Vector3_s00b3dfa0 difference;
+    difference.x = a.x - b.x;
+    difference.y = a.y - b.y;
+    difference.z = a.z - b.z;
+    return difference;
+}
+static __forceinline cSPVector3 ToVector_s00b3e3e0(const Vector3_s00b3dfa0& v) { return cSPVector3(v.x, v.y, v.z); }
+static __forceinline cSPVector3 Difference_s00b3e3e0(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x - b.x, a.y - b.y, a.z - b.z); }
+static __forceinline cSPVector3 Sum_s00b3e3e0(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x + b.x, a.y + b.y, a.z + b.z); }
+static __forceinline cSPVector3 Scaled_s00b3e3e0(const cSPVector3& v, float scale) { return cSPVector3(v.x * scale, v.y * scale, v.z * scale); }
+static __forceinline float LengthSquared_s00b3e3e0(const cSPVector3& v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
+static __forceinline void Scale_s00b3e3e0(cSPVector3& v, float scale) { v.x *= scale; v.y *= scale; v.z *= scale; }
+static __forceinline void Assign_s00b3e3e0(Vector3_s00b3dfa0& to, const cSPVector3& v) { to.x = v.x; to.y = v.y; to.z = v.z; }
+
 // @ 0x00b3e3e0
 void FUN_00b3e3e0(const Shape_s00b3dfa0* a, const Shape_s00b3dfa0* b, Contact_s00b3dfa0* out)
 {
-    Vector3_s00b3dfa0 c1, c2;
-    a->GetCenter(c1);
-    b->GetCenter(c2);
-    float r1 = a->GetRadius();
-    float r2 = b->GetRadius();
-
-    float dx = c2.x - c1.x, dy = c2.y - c1.y, dz = c2.z - c1.z;
-    float sum = r1 + r2;
-    float dist2 = dz * dz + dy * dy + dx * dx;
-    if (sum * sum <= dist2)
-        return;
-
-    float dist = sqrtf(dist2);
-    float overlap = sum - dist;
-    float inv = DAT_01485720 / (dist + DAT_01461154);
-
-    float nx = dx * inv, ny = dy * inv, nz = dz * inv;
-
-    float m1 = r1 - overlap;
-    out->p.x = nx * m1 + c1.x;
-    out->p.y = ny * m1 + c1.y;
-    out->p.z = nz * m1 + c1.z;
-
-    float m2 = r2 - overlap;
-    out->q.x = c2.x - nx * m2;
-    out->q.y = c2.y - ny * m2;
-    out->q.z = c2.z - nz * m2;
-
-    out->flag = 1;
-    out->n.x = nx;
-    out->n.y = ny;
-    out->n.z = nz;
-    out->d = 0.0f;
-    out->e.x = nx * overlap;
-    out->e.y = ny * overlap;
-    out->e.z = nz * overlap;
+    cSPVector3 centerA, centerB;
+    a->GetCenter(*(Vector3_s00b3dfa0*)&centerA);
+    b->GetCenter(*(Vector3_s00b3dfa0*)&centerB);
+    const float radiusA = a->GetRadius();
+    const float radiusB = b->GetRadius();
+    cSPVector3 normal = ToVector_s00b3e3e0(Subtract_s00b3e3e0(centerB, centerA));
+    const float radii = radiusA + radiusB;
+    const float distanceSquared = LengthSquared_s00b3e3e0(normal);
+    if (radii * radii > distanceSquared) {
+        const float distance = sqrtf(distanceSquared);
+        Scale_s00b3e3e0(normal, 1.0f / (distance + 1.5258789e-05f));
+        const float overlap = radii - distance;
+        Assign_s00b3e3e0(out->p, Sum_s00b3e3e0(Scaled_s00b3e3e0(normal, radiusA - overlap), centerA));
+        Assign_s00b3e3e0(out->q, Difference_s00b3e3e0(centerB, Scaled_s00b3e3e0(normal, radiusB - overlap)));
+        out->flag = 1;
+        out->n = *(const Vector3_s00b3dfa0*)&normal;
+        Assign_s00b3e3e0(out->e, Scaled_s00b3e3e0(*(const cSPVector3*)&out->n, overlap));
+        out->d = 0.0f;
+    }
 }
 
 // @ 0x00b3e5e0

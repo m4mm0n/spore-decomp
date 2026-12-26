@@ -1077,7 +1077,44 @@ extern "C" void __cdecl   Fn7e1b00(FactorySlot_s008e1700* first, FactorySlot_s00
 // upstream instantiations that the build already pulls in, and the vendored drop's allocator /
 // template configuration does not reproduce the retail bytes.  The markers and their notes in
 // Manager/nonmatching.txt carry the reconstruction state; see those slices for the upstream build.
-// @ 0x008894a0  eastl::vector<GlyphTextureInfo>::operator= / assign
+// eastl::vector<eastl::basic_string<wchar_t, CoreAllocatorAdapter> >: the parts its copy assignment uses.
+struct WideString14 { wchar_t* mpBegin; wchar_t* mpEnd; wchar_t* mpCapacity; int mAllocator[2]; };
+struct WideStringTag { WideStringTag() {} };
+struct WideStringIterator { WideString14* current; explicit WideStringIterator(WideString14* p) : current(p) {} };
+WideString14* CopyWideStrings(WideString14* first, WideString14* last, WideString14* dest);   // 0x008889d0
+WideStringIterator UninitializedCopyWideStrings(WideStringIterator first, WideStringIterator last, WideStringIterator dest, WideStringTag);   // 0x008887a0
+struct WideStringVector {
+    WideString14* mpBegin;                             // +0x00
+    WideString14* mpEnd;                               // +0x04
+    WideString14* mpCapacity;                          // +0x08
+    EA::Allocator::ICoreAllocator* mpCoreAllocator;    // +0x0c
+    WideString14* DoRealloc(unsigned n, const WideString14* first, const WideString14* last);   // 0x00888980
+    void DoDestroyValues(WideString14* first, WideString14* last);                             // 0x00888940
+    WideStringVector& operator=(const WideStringVector& x);
+};
+// @ 0x008894a0 ??4WideStringVector@@QAEAAU0@ABU0@@Z
+WideStringVector& WideStringVector::operator=(const WideStringVector& x)
+{
+    if (&x != this) {
+        const unsigned n = (unsigned)(x.mpEnd - x.mpBegin);
+        if (n > (unsigned)(mpCapacity - mpBegin)) {
+            WideString14* const pNew = DoRealloc(n, x.mpBegin, x.mpEnd);
+            DoDestroyValues(mpBegin, mpEnd);
+            if (mpBegin)
+                CoreFreeRaw(mpCoreAllocator, mpBegin, (mpCapacity - mpBegin) * sizeof(WideString14));
+            mpBegin = pNew;
+            mpCapacity = mpBegin + n;
+        } else if (n > (unsigned)(mpEnd - mpBegin)) {
+            CopyWideStrings(x.mpBegin, x.mpBegin + (mpEnd - mpBegin), mpBegin);
+            UninitializedCopyWideStrings(WideStringIterator(x.mpBegin + (mpEnd - mpBegin)), WideStringIterator(x.mpEnd), WideStringIterator(mpEnd), WideStringTag());
+        } else {
+            WideString14* const pNewEnd = CopyWideStrings(x.mpBegin, x.mpEnd, mpBegin);
+            DoDestroyValues(pNewEnd, mpEnd);
+        }
+        mpEnd = mpBegin + n;
+    }
+    return *this;
+}
 // @ 0x00889880  basic_string<...>::RangeInitialize
 extern "C" void* __cdecl memmove_thunk_011e0744(void* dst, const void* src, unsigned int n);   // 0x011e0744
 // eastl::hash_map<uint32, eastl::vector<uint32> > and hash_map<uint32, uint32> with core allocators, as the word-break

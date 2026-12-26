@@ -590,7 +590,7 @@ void Unwind_01214cc0(Frame fp)
     cleanup_delete(Slot(fp, -0x20), g_013eb8a4);
 }
 
-// @ 0x01214d30
+// @ 0x01214d30 (source in src/game/SPEngine/SPGraphicsThumbnailManager.cpp)
 void Unwind_01214d30(Frame fp)
 {
     ((T_7a9610*)((char*)fp - 0x48))->d();

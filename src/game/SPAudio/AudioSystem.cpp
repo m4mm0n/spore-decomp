@@ -3759,8 +3759,8 @@ virtual void vs93();
 virtual void vs94();
 virtual void vs95();
     virtual void vs96();
-    virtual bool     FindPlaylistTable(Key4_s00a2_8120* key, void* out);                   // slot 97 (+0x188)
-    virtual bool     GetPlaylistOwner(Key4_s00a2_8120* key, void* out);                    // slot 98 (+0x18c)
+    virtual int      FindPlaylistTable(unsigned* key);                           // slot 97 (+0x188)
+    virtual bool     GetPlaylistOwner(unsigned* key, void** out);                       // slot 98 (+0x18c)
     virtual bool     GetPlaylistOwner2(Key4_s00a2_8120* key, void* out);                   // slot 99 (+0x190)
 virtual void vs100();
 virtual void vs101();
@@ -3811,8 +3811,8 @@ virtual void vs120();
     U32Table mTexTable;           // +0x15bbf4
 
     bool StartSoundFromCommand(Command& cmd, unsigned id);          // 00a28120
-    bool TryStartSound(SoundStartRecord* out, unsigned id, IConfig* cfg,
-                       Vector3* pos, unsigned a5);                     // 00a28450
+    bool TryStartSound(SoundStartRecord* out, unsigned id, unsigned curve,
+                       IConfig* cfg, Vector3* pos);                    // 00a28450
     void MaintainLRU();                                             // 00a28810
     __declspec(noinline) void AddTextureRef(Key4_s00a2_8120* key);                                  // 00a28a20
     bool CreatePlaylist(unsigned id, const struct Key12* sounds, int count, Voice** out);   // 00a28aa0
@@ -5787,7 +5787,6 @@ void* RbTree_00a21dc0::Find(void** out, void* key)
     return out;
 }
 
-// @ 0x00a21eb0
 // @ 0x00a21eb0
 void HashA_00a21eb0::Rehash(unsigned a)
 {
@@ -8982,7 +8981,7 @@ struct SoundStartRecord {
     float    mfDistanceGain;      // +0x0c
     float    mfVolume;            // +0x10
     unsigned mId;                 // +0x14
-    IConfig* mpConfig;            // +0x18
+    unsigned mCurve;              // +0x18
     unsigned mPriority;           // +0x1c
     unsigned mOwner;              // +0x20
     unsigned mGroup;              // +0x24
@@ -8994,81 +8993,66 @@ struct SoundStartRecord {
     unsigned mField3c;            // +0x3c
 };
 // @ 0x00a28450
-bool Sys_s00a2_8120::TryStartSound(SoundStartRecord* out, unsigned id, IConfig* cfg, Vector3* pos, unsigned a5)
+bool Sys_s00a2_8120::TryStartSound(SoundStartRecord* p, unsigned id, unsigned curve, IConfig* cfg, Vector3* pos)
 {
-    SoundStartRecord* p = out;
     p->mId = id;
-    p->mpConfig = cfg;
+    p->mCurve = curve;
     cfg->GetBool(0x12d2a4d4, &p->mbLimitByDistance);
     cfg->GetBool(0x6dd08218, &p->mbIgnoreMaxDistance);
     cfg->GetBool(0xba134192, &p->mbFlag2);
     if (p->mbLimitByDistance) {
-        float window = 0.0f;
-        if (!cfg->GetFloat(0xf616b72, (float*)&p->mfMinDistance))
+        if (!cfg->GetFloat(0xf616b72, &p->mfMinDistance))
             return false;
-        if (!cfg->GetFloat(0x3593710, (float*)&p->mfMaxDistance))
+        if (!cfg->GetFloat(0x3593710, &p->mfMaxDistance))
             return false;
         if (!pos)
             return false;
         unsigned surf = 0;
         cfg->GetUint32(0xed1f36d5, &surf);
         Vector3* listener = (Vector3*)((ListenerObj*)g_pSystem)->GetListenerTransform(surf);
-        float dx = pos->x - listener->x;
-        float dy = pos->y - listener->y;
-        float dz = pos->z - listener->z;
-        float dist = (float)sqrt((double)(dx * dx + dy * dy + dz * dz));
-        dist = (float)fabs((double)dist);
+        cSPVector3 diff(pos->x - listener->x, pos->y - listener->y, pos->z - listener->z);
+        float dist = fabs(sqrt(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z));
         if (!p->mbIgnoreMaxDistance && dist > p->mfMaxDistance)
             return false;
-        float gain = *(float*)0x01485720;
-        cfg->GetFloat(0x2406a047, (float*)&gain);
-        float fmax = *(float*)0x01485720;
-        cfg->GetFloat(0x25df0108, (float*)&fmax);
-        if (p->mfMinDistance > dist)
-            window = gain * *(float*)0x01485720;
-        else if (gain == 0.0f)
-            window = *(float*)0x01485720;
-        else if (dist > p->mfMaxDistance)
-            window = *(float*)0x01485720;
-        else {
-            ResponseCurve curve;
-            if (curve.InitFromConfiguration(0x1e4db1eb, cfg))
-                window = gain * ((EA::Audio::ResponseCurve*)&curve)->GetOutputValue((dist - p->mfMinDistance) /
-                                                     (p->mfMaxDistance - p->mfMinDistance));
-            else
-                window = *(float*)0x01485720;
+        float gain = 1.0f;
+        cfg->GetFloat(0x2406a047, &gain);
+        float scale = 1.0f;
+        cfg->GetFloat(0x25df0108, &scale);
+        float value;
+        if (p->mfMinDistance > dist || gain == 0.0f) {
+            value = 1.0f;
+        } else if (dist > p->mfMaxDistance) {
+            value = 0.0f;
+        } else {
+            EA::Audio::ResponseCurve curve;
+            curve.InitFromConfiguration((EA::Audio::IConfiguration*)cfg, 0x1e4db1eb);
+            float offset = dist - p->mfMinDistance;
+            float range = p->mfMaxDistance - p->mfMinDistance;
+            value = curve.GetOutputValue(offset / range);
         }
-        p->mfDistanceGain = window;
+        p->mfDistanceGain = value * scale;
     }
-    p->mfVolume = *(float*)0x01485720;
-    cfg->GetFloat(0x393f7f7d, (float*)&p->mfVolume);
+    p->mfVolume = 1.0f;
+    cfg->GetFloat(0x393f7f7d, &p->mfVolume);
     p->mPriority = 1;
     cfg->GetUint32(0xd9ec19d6, &p->mPriority);
     p->mGroup = 0xee8347b0;
     cfg->GetId(0x7f28acc, &p->mGroup);
-    p->mPlaylistRef = (unsigned)AddPlaylistRef(a5, 0);
+    p->mPlaylistRef = AddPlaylistRef(id, 0);
     p->mMode = 2;
     cfg->GetUint32(0xbaf7f4f9, &p->mMode);
     cfg->GetUint32(0x51997db2, &p->mField3c);
-    unsigned* owner = &p->mOwner;
-    cfg->GetId(0x701ed91e, owner);
-    if (*owner == 0)
-        *owner = a5;
-    unsigned slot = *owner;
-    Key4_s00a2_8120 key;
-    key.a = 0;
-    key.b = slot;
-    key.c = 0x3055f61;
-    key.d = 0x21407ee;
+    cfg->GetId(0x701ed91e, &p->mOwner);
+    if (p->mOwner == 0)
+        p->mOwner = id;
     p->mOwnerKey = 0xffffffff;
-    if (FindPlaylistTable(&key, p->mPlaylistTable)) {
-        void* o = 0;
-        if (GetPlaylistOwner(&key, &o) && o)
-            p->mOwnerKey = *(unsigned*)((char*)o + 0x14);
-        if (o)
-            ((SndA*)o)->Release();
+    EA::ResourceMan::Key key(p->mOwner, 0x3055f61, 0x21407ee);
+    if (FindPlaylistTable(&key.mInstance)) {
+        EA::AutoRefCount<SndA> owner;
+        if (GetPlaylistOwner(&key.mInstance, (void**)&owner.mpObject))
+            p->mOwnerKey = *(unsigned*)((char*)owner.mpObject + 0x14);
     } else {
-        p->mOwnerKey = (unsigned)ReleasePlaylistRef(slot);
+        p->mOwnerKey = ReleasePlaylistRef(p->mOwner);
     }
     return true;
 }
