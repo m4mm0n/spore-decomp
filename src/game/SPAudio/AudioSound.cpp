@@ -3351,13 +3351,12 @@ bool Sound2::ConfigureSound()
             while (count) {
                 --count;
                 uint32_t id = arr->id;
-                uint32_t tmp = id;
                 ++arr;
                 sys->SubscribeToGroup(id, this);
                 if (groups->mpEnd < groups->mpCapacity) {
                     new (groups->mpEnd++) uint32_t(id);
                 } else {
-                    groups->DoInsertValue(groups->mpEnd, tmp);
+                    groups->DoInsertValue(groups->mpEnd, id);
                 }
             }
         }
