@@ -2062,7 +2062,8 @@ i32 __cdecl MeshCompiledStateLinkArenaRead(ArenaReadDesc* d, u8* owner)
 void* __cdecl MeshCompiledStateLinkCreate(void** out, u32 id)
 {
     u32* obj = (u32*)*out;
-    memset(obj, 0, 0x40);
+    RwResourceDescriptor desc(0x40, 0x10);
+    memset(obj, 0, desc.m_base[0].size);
     *obj = id;
     return obj;
 }
