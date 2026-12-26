@@ -3866,7 +3866,7 @@ extern const Matrix_s01000740 kIdentityRotation_s01000740;  // 0x016dc0a4
 struct Vector_s01000740 { int x, y, z; };
 extern const Vector_s01000740 kZeroPosition_s01000740;      // 0x016dba18
 
-struct Transform_s01000740 {
+struct HitSpherePlacement_s01000740 {
     unsigned short mFlags, mCount;
     Vector_s01000740 mPosition;
     float mScale;
@@ -3970,7 +3970,7 @@ cSPSimulatorPlayerUFO_s01000740::cSPSimulatorPlayerUFO_s01000740()
     for (int i = 0; i < 1000; ++i) {
         HitSphere_s01000740* const sphere =
             (HitSphere_s01000740*)mpModelWorld->CreateModel(0x2e81370, gHitSphereGroup_s01000740, 0x10);
-        ((Transform_s01000740&)sphere->mTransform).MakeIdentity();
+        ((HitSpherePlacement_s01000740&)sphere->mTransform).MakeIdentity();
         sphere->mWorld->SetInWorld(sphere, false);
         mHitSpheres.push_back(HitSphereRef_s01000740(sphere));
     }
