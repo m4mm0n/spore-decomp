@@ -15151,20 +15151,20 @@ struct cGalaxyUIHandler_s00de_e450 {
 bool cGalaxyUIHandler_s00de_e450::HandleMessage(unsigned id, void* data)
 {
     if (id == 0x625e26a) {
-        if (mFlowState) {
-            ((cGalaxyGameEntryImpl*)kGUI_PanelIDs)->ShowPublish(1);
-            cPublishTransform transform;
-            transform.SetIdentity();
-            transform.SetScale(0.05f);
-            const cSPVector3& position = *(const cSPVector3*)&mpGrid->x;
-            transform.SetOffset(position.x + g_transformOffset_016a1574.x, position.y + g_transformOffset_016a1574.y, position.z + g_transformOffset_016a1574.z);
-            ((cPublishEffectsManager*)SP::EffectsManager())->CreateVisualEffect(0x3d6ef67, 0, GALAXY_UI_AS(cPublishPanel*)->mEffect.AsPointer());
-            if (cPublishEffect* const effect = GALAXY_UI_AS(cPublishPanel*)->mEffect.mpObject) {
-                effect->SetTransform(transform);
-                GALAXY_UI_AS(cPublishPanel*)->mEffect.mpObject->Start(0);
-            }
-            ((cPublishWindow*)((cSPUILayout*)mLayout)->FindWindowByID(0x5384881, 1))->SetFlag(1, true);
+        if (!mFlowState)
+            return true;
+        ((cGalaxyGameEntryImpl*)kGUI_PanelIDs)->ShowPublish(1);
+        cPublishTransform transform;
+        transform.SetIdentity();
+        transform.SetScale(0.05f);
+        const cSPVector3& position = *(const cSPVector3*)&mpGrid->x;
+        transform.SetOffset(position.x + g_transformOffset_016a1574.x, position.y + g_transformOffset_016a1574.y, position.z + g_transformOffset_016a1574.z);
+        ((cPublishEffectsManager*)SP::EffectsManager())->CreateVisualEffect(0x3d6ef67, 0, GALAXY_UI_AS(cPublishPanel*)->mEffect.AsPointer());
+        if (cPublishEffect* const effect = GALAXY_UI_AS(cPublishPanel*)->mEffect.mpObject) {
+            effect->SetTransform(transform);
+            GALAXY_UI_AS(cPublishPanel*)->mEffect.mpObject->Start(0);
         }
+        ((cPublishWindow*)((cSPUILayout*)mLayout)->FindWindowByID(0x5384881, 1))->SetFlag(1, true);
     } else if (id == 0x5b5c746) {
         if (mDelay == 0) {
             ((cGalaxyGameEntryImpl*)kGUI_PanelIDs)->ShowPublish(0);
@@ -15191,11 +15191,11 @@ bool cGalaxyUIHandler_s00de_e450::HandleMessage(unsigned id, void* data)
             ((cPublishMessageServer*)SP::MessageServer())->PostMessage(0x5b5c746, 0, 0, 0);
         }
     } else if (id == 0x30c11c7) {
-        if (mFlowState) {
-            ((cPublishWindow*)((cSPUILayout*)mLayout)->FindWindowByID(0x5384881, 1))->SetFlag(1, true);
-            if (!((cPublishMessage*)data)->mbHandled)
-                mListener.OnPublish(((cPublishMessage*)data)->mData);
-        }
+        if (!mFlowState)
+            return true;
+        ((cPublishWindow*)((cSPUILayout*)mLayout)->FindWindowByID(0x5384881, 1))->SetFlag(1, true);
+        if (!((cPublishMessage*)data)->mbHandled)
+            mListener.OnPublish(((cPublishMessage*)data)->mData);
     }
     return true;
 }

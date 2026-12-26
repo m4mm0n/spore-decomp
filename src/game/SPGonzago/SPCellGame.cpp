@@ -7872,11 +7872,7 @@ float FUN_00e6d200(cCell* c, int a2, int a3, int a4)
         fadeOut = fadeOut * s;
     }
 
-    EffectObj* obj;
-    {
-        cCellPool& pool = gspCellGfx_s00e6_cbd0->mEffects;
-        obj = (EffectObj*)pool.At(c->mPoolHandle);
-    }
+    EffectObj* const obj = (EffectObj*)gspCellGfx_s00e6_cbd0->mEffects.Get(c->mPoolHandle);
     obj->FUN_00e4f330(effectId, duration, fadeIn, fadeOut, flags);
 
     if ((char)flags)

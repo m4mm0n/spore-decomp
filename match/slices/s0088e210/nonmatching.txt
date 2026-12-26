@@ -26,7 +26,6 @@
 
 
 
-0088e980 123 eastl::fixed_list<FaceSource,4,true>::fixed_list(const fixed_list&) (FaceSourceList copy ctor): complete; cause (A) shifts the pool base and the FaceSource element copies. difftest verdict UNSUPPORTED (our symbol not found: template-class-ctor name does not resolve).
 
 0088ea20 94 EA::Text::FontServer::Shutdown: complete; cause (A)/(B) -- retail 576 B vs ours 116 B (retail does not fold the FaceSource/map teardown the same way). difftest verdict UNSUPPORTED (2 unresolved refs: ??_V, FaceData::Release).
 

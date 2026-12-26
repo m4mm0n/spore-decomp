@@ -16168,9 +16168,12 @@ float __cdecl FUN_00db9a00(cNoun* pNearest, void*, void*, unsigned nFlags, behav
             cNoun* const pNoun = *pIt;
             if (!pNoun->IsHealBlocked(1)) {
                 const cSPVector3* const pPosition = pNoun->mSpatial.GetPosition();
-                const float fDy = pPosition->y - pSourcePos->y;
-                const float fDx = pPosition->x - pSourcePos->x;
-                const float fDz = pPosition->z - pSourcePos->z;
+                float fDy = pPosition->y;
+                float fDx = pPosition->x;
+                float fDz = pPosition->z;
+                fDx -= pSourcePos->x;
+                fDy -= pSourcePos->y;
+                fDz -= pSourcePos->z;
                 const float fDistance = fDx * fDx + fDy * fDy + fDz * fDz;
                 if (fDistance < fBestDistance) {
                     pNearest = pNoun;
