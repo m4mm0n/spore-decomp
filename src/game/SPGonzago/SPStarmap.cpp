@@ -254,6 +254,8 @@ class cStarMap {
   __declspec(noinline) void FilterHelperRemove(int filter);
   __declspec(noinline) void FilterHelperTravelTrail(int filter);
   void FilterHelperVisited(uint32_t filter);
+  void FilterHelpMiniCaptureBars();
+  void FilterHelperRelationships(int filter);
   void SetInitialVisuals();
   __declspec(noinline) void BuildVisual(VisualCtx* ctx, void* object);
   void Init();                 // SP::cStarMap::Init
@@ -2664,13 +2666,6 @@ struct Inventory_s01047000 {
     uint8_t pad00[0x34];
     Positioned_s01047000 mPositioned;                       // +0x34
 };
-struct cStarMap_s01047000 {
-    uint8_t  pad00[0x58];
-    RBTree   mObjectVisuals;                                // +0x58
-    int      mVisualCount;                                  // +0x74
-
-    void FilterHelpMiniCaptureBars();
-};
 
 __forceinline cPropView* NewPropView_s01047000()
 {
@@ -2679,7 +2674,7 @@ __forceinline cPropView* NewPropView_s01047000()
 }
 
 // @ 0x01047000
-void cStarMap_s01047000::FilterHelpMiniCaptureBars()
+void cStarMap::FilterHelpMiniCaptureBars()
 {
     SP::cSPSimulatorSpaceGame* const game = (SP::cSPSimulatorSpaceGame*)SP::GetUFOSimulator();
     StarVector_s01047000 stars;
@@ -2696,7 +2691,7 @@ void cStarMap_s01047000::FilterHelpMiniCaptureBars()
         const uint32_t starKey = star->mKey;
         if (((SP::cStarMap_s0104_4360*)this)->FindEntryByLongId(starKey, 0xff8bbb2b, 0xffffffff))
             continue;
-        const int id = CreateStarVisual_s01045f90((cStarMap*)this, star, 0xafd54838, 0xff8bbb2b);
+        const int id = CreateStarVisual_s01045f90(this, star, 0xafd54838, 0xff8bbb2b);
         const uint32_t key = star->mKey;
         if (!g_Singleton)
             g_Singleton = (CSingleton*)NewPropView_s01047000();
@@ -2713,8 +2708,7 @@ void cStarMap_s01047000::FilterHelpMiniCaptureBars()
 
 struct cRelationshipManager;
 struct cCivData;
-class cEmpire {                                             // SPGonzago/SPEmpire.cpp
-public:
+struct cEmpire {                                            // SPGonzago/SPEmpire.cpp
     bool HasColonizedStar(struct cCivData* star);           // 0x00c31470
 };
 unsigned char __fastcall FUN_00d01f50(cRelationshipManager*, void*, cEmpire*, cEmpire*);   // 0x00d01f50
@@ -2772,12 +2766,6 @@ struct IconRef_s01047440 {
         return &mpObject;
     }
 };
-struct cStarMap_s01047440 {
-    uint8_t           pad00[0x54];
-    IconRef_s01047440 mRelationshipScreenEffect;            // +0x54
-
-    void FilterHelperRelationships(int filter);
-};
 struct StarMapUniverse_s01047440 {
     uint8_t        pad00[0x10];
     SP::cProperty* mpProperties;                            // +0x10
@@ -2828,7 +2816,7 @@ __forceinline bool ReadFloat_s01047440(SP::cProperty* properties, uint32_t id, f
 
 // @ 0x01047440
 // Marks the stars of empires at war or allied with the player.
-void cStarMap_s01047440::FilterHelperRelationships(int filter)
+void cStarMap::FilterHelperRelationships(int filter)
 {
     cEmpire* const player = (cEmpire*)SP::GetPlayerEmpire();
     EmpireMap* const empires = StarManager()->FUN_00ba6430();
@@ -2859,8 +2847,8 @@ void cStarMap_s01047440::FilterHelperRelationships(int filter)
                 ringEffect = 0x59084e74;
                 iconEffect = 0xbbba442f;
             }
-            const int ring = (int)((cStarMap*)this)->CreateVisual(star, 0, filter, ringEffect, false, true);
-            const int icon = (int)((cStarMap*)this)->CreateVisual(star, 0, filter, iconEffect, false, true);
+            const int ring = (int)CreateVisual(star, 0, filter, ringEffect, false, true);
+            const int icon = (int)CreateVisual(star, 0, filter, iconEffect, false, true);
             if (ScaleIcon_s01047440(star, ring, size, scale))
                 found = true;
             ScaleIcon_s01047440(star, icon, size, scale);
@@ -2869,8 +2857,9 @@ void cStarMap_s01047440::FilterHelperRelationships(int filter)
 
     if (found) {
         const IconEffectsRef_s01047440& effects = ((SpaceGfx_s01047440*)SP::SpaceGfx())->mScreenEffects;
-        effects->CreateVisualEffect(0xc06a7f22, mRelationshipScreenEffect.ResetOut());
-        mRelationshipScreenEffect.mpObject->Start(0);
+        IconRef_s01047440& screenEffect = (IconRef_s01047440&)mRelationshipScreenEffect;
+        effects->CreateVisualEffect(0xc06a7f22, screenEffect.ResetOut());
+        screenEffect.mpObject->Start(0);
     }
 }
 
