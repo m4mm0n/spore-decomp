@@ -790,7 +790,6 @@ struct PFRecordRead {
     };
     void  EnsureLoaded();                        // 0x8dc510
     char  ReadSpan(void* dst, unsigned pos, unsigned len); // 0x8dc3f0
-    void* GetBuffer();                           // 0x8dc5e0
     void  IStreamDestroy();                      // 0x8dca00
     PFRecordRead(const PFRecordRead& src, const EA::ResourceMan::Key& key, DatabasePackedFile_s008d_c1a0* parent); // 0x8dcc80
     PFRecordRead(const PFRecordInfo& info, const EA::ResourceMan::Key& key, DatabasePackedFile_s008d_c1a0* parent); // 0x8dcdc0
@@ -3364,13 +3363,13 @@ void PFRecordRead::EnsureLoaded()
 }
 
 // @ 0x008dc5e0
-void* PFRecordRead::GetBuffer()
+EA::IO::SharedPointer * EA::ResourceMan::PFRecordRead::GetBuffer()
 {
-    EnsureLoaded();
-    unsigned char flags = mState68;
+    ((::PFRecordRead*)this)->EnsureLoaded();
+    unsigned char flags = mStreamFlags;
     _ReadWriteBarrier();
     if (flags == 3)
-        return mpBuffer30;
+        return mStreamMemory.mpSharedPointer;
     return 0;
 }
 

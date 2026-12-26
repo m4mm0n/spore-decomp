@@ -443,7 +443,7 @@ struct IntVecObj : ObjBase, RefCountedBase {
     VecInt mVec;
     int mField20;
     IntVecObj(int n);                // 0x00723680
-    IntVecObj(int n, const int* v);  // 0x00723720
+    IntVecObj(int n, const int& v);  // 0x00723720
     int AddRef();                    // 0x00461290
     int Release();                   // 0x00472970
     ~IntVecObj();                    // 0x00472a70
@@ -2166,9 +2166,9 @@ IntArray_00723680::IntArray_00723680(int count)
 }
 
 // @ 0x00723720
-IntVecObj::IntVecObj(int n, const int* v)
+IntVecObj::IntVecObj(int n, const int& v)
 {
-    mVec.Fill(n, *v);
+    mVec.Fill(n, v);
     mField20 = 0;
 }
 

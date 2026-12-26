@@ -4563,7 +4563,6 @@ struct P; struct W00e1c7f0 { void FUN_00e1c7f0(const P& value); };              
 namespace mig59acb0 { struct cVec3; struct cQuat; namespace port59aed0 { cVec3 Rotate(const cVec3& v, const cQuat& q); } }     // 0x0059aed0
 static __forceinline const MovePoint_00bc4900* Rotate_00bc4900(MovePoint_00bc4900* out, const MovePoint_00bc4900* v, const MoveQuat_00bc4900* q)
 { return ((const MovePoint_00bc4900* (__cdecl*)(MovePoint_00bc4900*, const MovePoint_00bc4900*, const MoveQuat_00bc4900*))mig59acb0::port59aed0::Rotate)(out, v, q); }
-struct Vec3_s00b82470; struct cPlanetModel_s00b82470 { Vec3_s00b82470* SnapB(Vec3_s00b82470* out, const Vec3_s00b82470* in, char flag); };      // 0x00b82970
 static __forceinline const MovePoint_00bc4900* Normalized_00bc4900(MovePoint_00bc4900* out, const MovePoint_00bc4900* v)
 { return (const MovePoint_00bc4900*)SP::normalized_safe((rw::math::fpu::Vector3Template<float, 0>*)out, (const rw::math::fpu::Vector3Template<float, 0>*)v); }
 static __forceinline rw::math::fpu::Vector3Template<float, 0> Between_00bc4900(const MovePoint_00bc4900& a, const MovePoint_00bc4900& b)
