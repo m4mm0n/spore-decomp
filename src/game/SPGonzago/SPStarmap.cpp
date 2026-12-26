@@ -19,6 +19,7 @@ extern "C" char g_16e0688[];
 #include <math.h>
 #include <string.h>
 #include "SP/cEmpire.h"
+#include "SP/GonzagoSystems.h"
 #include "SP/cEmpireViews.h"
 #include "SP/cSpaceTradeRouteManager.h"
 #include "SP/cCivData.h"
@@ -2797,6 +2798,169 @@ void cStarMap_s01047000::FilterHelpMiniCaptureBars()
                 icon->SetValue(5, &color.r, 1);
             }
         }
+    }
+}
+
+struct cRelationshipManager;
+struct cCivData;
+class cEmpire {                                             // SPGonzago/SPEmpire.cpp
+public:
+    bool HasColonizedStar(struct cCivData* star);           // 0x00c31470
+};
+unsigned char __fastcall FUN_00d01f50(cRelationshipManager*, void*, cEmpire*, cEmpire*);   // 0x00d01f50
+unsigned char __fastcall FUN_00d01ff0(cRelationshipManager*, void*, cEmpire*, cEmpire*);   // 0x00d01ff0
+typedef unsigned char (__thiscall* EmpireRelation_s01047440)(void* relationships, cEmpire* empire, cEmpire* other);
+struct IconTransform_s01047440 {                            // cSPTransform
+    uint16_t        mFlags;                                 // +0x00
+    uint16_t        mModificationCount;                     // +0x02
+    RwVector3       mTranslation;                           // +0x04
+    float           mScale;                                 // +0x10
+    Matrix3_1045200 mRotation;                              // +0x14
+};
+struct Icon_s01047440 {                                     // EA::Swarm::cIVisualEffect
+    virtual int  AddRef();
+    virtual int  Release();
+    virtual void Start(int transition);                     // +0x08
+    virtual void Stop(int transition);
+    virtual bool IsRunning();
+    virtual void v14();
+    virtual void SetSourceTransform(const IconTransform_s01047440& transform);   // +0x18
+    virtual void v1c();
+    virtual void SetRigidTransform(const IconTransform_s01047440& transform);    // +0x20
+virtual void v24();
+virtual void v28();
+virtual void v2c();
+virtual void v30();
+virtual void v34();
+virtual void v38();
+virtual void v3c();
+virtual void v40();
+    virtual void SetParams(int param, const float* values, int count);           // +0x44
+};
+struct IconEffects_s01047440 {                              // EA::Swarm::cIEffectsWorld
+    virtual int  AddRef();
+    virtual int  Release();
+    virtual bool CreateVisualEffect(uint64_t key, Icon_s01047440** effect);      // +0x08
+};
+struct IconEffectsRef_s01047440 {
+    IconEffects_s01047440* mpObject;
+    IconEffects_s01047440* operator->() const { return mpObject; }
+};
+struct SpaceGfx_s01047440 {
+    uint8_t                pad00[0xac];
+    IconEffectsRef_s01047440 mScreenEffects;                // +0xac
+};
+struct IconRef_s01047440 {
+    Icon_s01047440* mpObject;
+    Icon_s01047440** ResetOut()
+    {
+        if (mpObject) {
+            Icon_s01047440* const old = mpObject;
+            mpObject = 0;
+            old->Release();
+        }
+        return &mpObject;
+    }
+};
+struct cStarMap_s01047440 {
+    uint8_t           pad00[0x54];
+    IconRef_s01047440 mRelationshipScreenEffect;            // +0x54
+
+    void FilterHelperRelationships(int filter);
+};
+struct StarMapUniverse_s01047440 {
+    uint8_t        pad00[0x10];
+    SP::cProperty* mpProperties;                            // +0x10
+};
+class cRewardTierOwner; extern cRewardTierOwner* gSimUniverse;   // 0x016dc798
+extern const float gkSettleTime;                            // 0x01486374
+
+__forceinline Icon_s01047440* FindIcon_s01047440(uint32_t star, int id)
+{
+    if (!g_Singleton)
+        g_Singleton = (CSingleton*)NewPropView_s01047000();
+    return (Icon_s01047440*)((SP::cStarMap_s0104_4360*)g_Singleton)->FindValue(star, id);
+}
+__forceinline bool ScaleIcon_s01047440(cStarRecord* star, int id, float size, float scale)
+{
+    if (id) {
+        Icon_s01047440* const icon = FindIcon_s01047440(((StarRecord_s01047000*)star)->mKey, id);
+        if (icon) {
+            const float width = size * scale;
+            icon->SetParams(1, &width, 1);
+            IconTransform_s01047440 transform;
+            transform.mFlags = 0;
+            transform.mModificationCount = 0;
+            transform.mTranslation.x = gVisualPosX;
+            transform.mTranslation.y = gVisualPosY;
+            transform.mTranslation.z = gVisualPosZ;
+            transform.mScale = kRealOne;
+            transform.mRotation.Assign(gMatrixDefault);
+            icon->SetRigidTransform(transform);
+            transform.mScale = scale;
+            transform.mModificationCount++;
+            icon->SetSourceTransform(transform);
+            return true;
+        }
+    }
+    return false;
+}
+
+__forceinline bool ReadFloat_s01047440(SP::cProperty* properties, uint32_t id, float& out)
+{
+    SP::cProperty* value;
+    if (properties && properties->Query(id, &value) && value->mType == 0xd) {
+        out = *((EA::Variant*)value)->GetFloat();
+        return true;
+    }
+    return false;
+}
+
+// @ 0x01047440
+// Marks the stars of empires at war or allied with the player.
+void cStarMap_s01047440::FilterHelperRelationships(int filter)
+{
+    cEmpire* const player = (cEmpire*)SP::GetPlayerEmpire();
+    EmpireMap* const empires = StarManager()->FUN_00ba6430();
+    float scale;
+    bool found = false;
+    ReadFloat_s01047440(((StarMapUniverse_s01047440*)gSimUniverse)->mpProperties, 0x55e7dad, scale);
+
+    for (EmpNode* node = empires->leftmost; node != (EmpNode*)&empires->sentinel; node = (EmpNode*)RBTreeIncrement((RBNode*)node)) {
+        cEmpire* const empire = (cEmpire*)node->empire;
+        const ItemVec* const stars = (const ItemVec*)&((const SP::cEmpire*)empire)->GetStars();
+        const int count = (int)(stars->e - stars->b);
+        const bool atWar = empire != player && ((EmpireRelation_s01047440)::FUN_00d01ff0)(SP::RelationshipManager(), empire, player);
+        const bool allied = empire != player && ((EmpireRelation_s01047440)::FUN_00d01f50)(SP::RelationshipManager(), empire, player);
+        if (!atWar && !allied)
+            continue;
+        for (int i = 0; i < count; ++i) {
+            cStarRecord* const star = (cStarRecord*)stars->b[i];
+            if (empire == player || !empire->HasColonizedStar((cCivData*)star))
+                continue;
+            float size;
+            int ringEffect, iconEffect;
+            if (atWar) {
+                size = gkSettleTime;
+                ringEffect = 0x83179ac8;
+                iconEffect = 0x95c018d7;
+            } else {
+                size = kRealOne;
+                ringEffect = 0x59084e74;
+                iconEffect = 0xbbba442f;
+            }
+            const int ring = (int)((cStarMap*)this)->CreateVisual(star, 0, filter, ringEffect, false, true);
+            const int icon = (int)((cStarMap*)this)->CreateVisual(star, 0, filter, iconEffect, false, true);
+            if (ScaleIcon_s01047440(star, ring, size, scale))
+                found = true;
+            ScaleIcon_s01047440(star, icon, size, scale);
+        }
+    }
+
+    if (found) {
+        const IconEffectsRef_s01047440& effects = ((SpaceGfx_s01047440*)SP::SpaceGfx())->mScreenEffects;
+        effects->CreateVisualEffect(0xc06a7f22, mRelationshipScreenEffect.ResetOut());
+        mRelationshipScreenEffect.mpObject->Start(0);
     }
 }
 
