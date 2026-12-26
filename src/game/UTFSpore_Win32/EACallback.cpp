@@ -192,7 +192,9 @@ struct EntryVec {
     }
     Entry* erase(Entry* first, Entry* last)
     {
-        CopyEntries(last, e, first);
+        Entry* const position = CopyEntries(last, e, first);
+        for (Entry* old = position; old < e; ++old)
+            old->~Entry();
         e -= (last - first);
         return first;
     }
@@ -293,6 +295,7 @@ void* FUN_00922bd0();                                               // 0x00922bd
 void FUN_00923330(void** thread);                                   // 0x00923330 destroys it
 void __fastcall FUN_00922d10(void*** thread);                       // 0x00922d10 Thread::Wake
 extern "C" int __fastcall FUN_00922900(char* self, int edx_unused); // 0x00922900 ThreadParameters' constructor
+typedef void (__thiscall *ThreadParametersInit_fn)(void* parameters);   // how the constructor is called
 extern "C" unsigned int FUN_00922930() throw(...);                  // 0x00922930 the global runnable wrapper
 
 // @ 0x00929bf0
@@ -665,10 +668,9 @@ bool CallbackProcessor::Add(Callback* cb, bool oneShot)
         }
         entry->nextTime = cb->mPeriod + now;
         entry->lastTime = now;
-        const int jitter = cb->mJitter;
-        if (jitter)
-            entry->nextTime += (int)((EA::Random::RandomLinearCongruential*)&mRandom)->RandomUint32Uniform(jitter * 2) - jitter;
-        if (mbThreaded && *nextDue > entry->nextTime)
+        if (cb->mJitter)
+            entry->nextTime += (int)((EA::Random::RandomLinearCongruential*)&mRandom)->RandomUint32Uniform(cb->mJitter * 2) - cb->mJitter;
+        if (mbThreaded && *nextDue < entry->nextTime)
             *nextDue = entry->nextTime;
     }
 
@@ -676,7 +678,7 @@ bool CallbackProcessor::Add(Callback* cb, bool oneShot)
         if (!mpThread) {
             mpThread = (EA::Thread::Thread_s0092_9a70*)FUN_00922bd0();
             EA::Thread::ThreadParameters parameters;
-            FUN_00922900((char*)&parameters, 0);
+            ((ThreadParametersInit_fn)&FUN_00922900)(&parameters);
             parameters.mpName = "CallbackProcessor";
             ((RetailThread*)mpThread)->Start2(this, 0, (const ThreadParameters_s00922500*)&parameters, (void*)FUN_00922930());
         } else if ((uint64_t)mpStopwatch->GetElapsedTime() > (uint32_t)mNextDue0
