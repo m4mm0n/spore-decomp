@@ -4603,10 +4603,56 @@ void FUN_00d95680(Creature_s00d95680* self, int, int, int, int, Node_s00d95680* 
 }
 // ---- items of slice s00d95680 end
 
-// ---- items of slice s00d959d0 begin
+struct CCB { float cfa0(int index, char flag); };                         // 0x00c0cfa0, SPCreatureBase.cpp
+static inline float SquaredLength(const cSPVector3& v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
 static inline cSPVector3 OffsetBetween(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x - b.x, a.y - b.y, a.z - b.z); }
 static inline cSPVector3 Scaled(const cSPVector3& v, float f) { return cSPVector3(v.x * f, v.y * f, v.z * f); }
 static inline Vector3 UnitVector(const cSPVector3& v) { return Scaled(v, 1.0f / sqrtf(v.x * v.x + v.y * v.y + v.z * v.z + 1e-8f)); }
+static inline cSPVector3 Moved(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x + b.x, a.y + b.y, a.z + b.z); }
+
+// @ 0x00d956e0
+// SP::CitizenTree::CaptureReaction_Activate: citizens close to the reaction point run away from it, the others
+// turn to some spot nearby and react.
+bool __cdecl CaptureReaction_Activate(Simulator_cCreatureBase* pCitizen)
+{
+    const cSPVector3 vPosition = *(const cSPVector3*)pCitizen->m_spatial.GetPosition();
+    const cSPVector3 vCenter = ((SP::cCityVisualizer*)pCitizen->m_pVisualizer)->mReactionPoint;
+    if (SquaredLength(OffsetBetween(vPosition, vCenter)) < 256.0f) {
+        pCitizen->SetSprinting(true);
+        const float fDistance = ((CCB*)pCitizen)->cfa0(3, 0);
+        const cSPVector3 vTarget = Moved(vPosition, Scaled((const cSPVector3&)UnitVector(OffsetBetween(vPosition, vCenter)), fDistance));
+        pCitizen->MoveToPointAtSpeed(2, (const cVector3*)&vTarget, 1.0f, 2.0f);
+    }
+    else if (pCitizen->m_spatial.IsNearGoal()) {
+        cSPVector3 vRandom;
+        ((PlanetModel_s00d9_64a0*)SP::PlanetModel())->MakeRandomWorldPosition((Vector3*)&vRandom, (const Vector3*)&vPosition, 4.0f, 8.0f);
+        cMoveRequest request;
+        request.m_pPathBegin = nullptr;
+        request.m_pPathEnd = nullptr;
+        request.m_pPathCapacity = nullptr;
+        request.m_f014 = vRandom.x;
+        request.m_f018 = vRandom.y;
+        request.m_f01C = vRandom.z;
+        request.m_f020 = 1.0f;
+        request.m_n024 = 0;
+        request.m_b04C = false;
+        request.m_f050 = 0.0f;
+        request.m_f054 = 0.0f;
+        request.m_f058 = 0.0f;
+        request.m_n05C = 1;
+        request.m_f060 = 2.0f;
+        request.m_f064 = 0.1f;
+        request.m_f068 = 3.40282e+38f;
+        request.m_f06C = 0.0f;
+        request.m_n070 = 0;
+        pCitizen->m_spatial.RequestMove(&request);
+        pCitizen->FUN_00c0cff0(2);
+        pCitizen->InterruptAnimation(SP::sMathRandom.RandomUint32Uniform(3) + 0x2481dc8, -1, 0);
+    }
+    return true;
+}
+
+// ---- items of slice s00d959d0 begin
 
 // @ 0x00d959d0
 bool __cdecl Protest_Activate(Simulator_cCreatureBase* pCitizen, double, uint32_t nDecisionFlags, uint32_t nBehaviorFlags, int32_t* pStage)
