@@ -1,3 +1,4 @@
+#include "EA/IO/SharedPointer.h"
 #include "assign_vector.h"
 // src/game/SPEngine/_at_00680000.cpp -- migrated from slice(s) s00682f40, s0068e670, s0068d840, s0068c330, s0068b150, s00687c20, s006870a0, s00683f80, s00681f10, s00680c30 by tools/migrate/rewrite.py
 // Object file: SPEngine/_at_00680000.obj.  Function bodies keep the slice's code; types, members and virtual calls use the
@@ -927,40 +928,54 @@ struct S2 {
 };
 int FUN_006850b0(int param1, int* param2, int* param3);
 
-struct FileStream_s0068_4ee0 {
-  char mData[0x22c];
-  FileStream_s0068_4ee0(const wchar_t* path);                     // 0x00931e10
-  __forceinline bool Open(unsigned int flags, int mode, unsigned int a, int b)    // 0x009318f0
-  { return ((EA::IO::FileStream*)this)->EA::IO::FileStream::Open(flags, mode, a, b); }
-  __forceinline int GetSize() { return ((EA::IO::FileStream*)this)->EA::IO::FileStream::GetSize(); }   // 0x00931b70
-  __forceinline unsigned int Read(void* p, unsigned int size) { return ((EA::IO::FileStream*)this)->EA::IO::FileStream::Read(p, size); }   // 0x00931ce0
-  __forceinline bool Close() { return ((EA::IO::FileStream*)this)->EA::IO::FileStream::Close(); }     // 0x00931a70
-  ~FileStream_s0068_4ee0();                                       // 0x00931e70
+namespace EA { namespace Trace { extern "C" void ZoneObject_delete(void* p) throw(...); } }  // UTFSpore_Win32/ZoneObject.cpp
+void operator delete(void* p, const char* pName, int flags, unsigned debugFlags, const char* pFile, int line);   // 0x00f47410
+struct ZoneAllocated_s0068_4ee0 {
+  static void* operator new(size_t size, const char* name, int flags, unsigned debugFlags, const char* file, int line)   // 0x00926020
+  { return EA::Allocator::ZoneObject::operator new(size, name, flags, debugFlags, file, line); }
+  static void operator delete(void* p, const char*, int, unsigned, const char*, int) { EA::Trace::ZoneObject_delete(p); }   // 0x00926060
 };
-struct SharedPointer_s0068_4ee0 {
-  void* mpVtbl0; void* mpVtbl1;
-  long mRefCount; void* mpOwner; void* mpData; unsigned char mFlag;
-  SharedPointer_s0068_4ee0(int size, const char* name);           // 0x0093bca0
+namespace EA { namespace IO {
+class MemoryStreamOps {                                           // UTFSpore_Win32/EAStreamMemory.cpp
+ public:
+  char mData[0x24];
+  MemoryStreamOps(void* pShared, void* nSize, int pName);         // 0x0093c270
 };
+} }
+inline void EA::Allocator::ZoneObject::operator delete(void* p, const char*, int, int, const char*, int) { EA::Trace::ZoneObject_delete(p); }   // 0x00926060
 struct SharedPtrHolder_s0068_4ee0 {
-  SharedPointer_s0068_4ee0* mpObject;
-  void Release();                                                 // 0x006855f0
+  typedef EA::RefCountTemplate<EA::Thread::AtomicInt<int> > RefCount;
+  EA::IO::SharedPointer* mpObject;
+  SharedPtrHolder_s0068_4ee0(EA::IO::SharedPointer* p) : mpObject(p) { if (mpObject) _InterlockedIncrement((volatile long*)&mpObject->mRefCount.mValue); }
+  EA::IO::SharedPointer* operator->() const { return mpObject; }
+  EA::IO::SharedPointer* get() const { return mpObject; }
+  void* GetData() const { return mpObject->mpData; }
+  __declspec(noinline) ~SharedPtrHolder_s0068_4ee0()              // 0x006855f0
+  {
+    if (mpObject) {
+      RefCount* const pTarget = &static_cast<RefCount&>(*mpObject);
+      volatile long* const pCount = (volatile long*)&mpObject->mRefCount.mValue;
+      long n = _InterlockedExchangeAdd(pCount, -1);
+      if (--n == 0) {
+        _InterlockedExchange(pCount, 1);
+        delete pTarget;
+      }
+    }
+  }
 };
-struct IDatabasePackedFile_s0068_4ee0 {
-  virtual void v00(); virtual void v04(); virtual void v08(); virtual void v0C();
-  virtual void v10(); virtual void v14();
-  virtual void v18(int a, int b, int c);
+struct IAlloc;
+struct DatabasePackedFile : ZoneAllocated_s0068_4ee0 {            // UTFSpore_Win32/DatabasePackedFile.cpp
+  virtual void v00();
+  virtual bool Init();                                            // +0x04
+  virtual void v08(); virtual void v0C(); virtual void v10(); virtual void v14();
+  virtual bool Open(int access, int disposition, int c);          // +0x18
   virtual void v1C(); virtual void v20(); virtual void v24(); virtual void v28();
   virtual void v2C(); virtual void v30(); virtual void v34(); virtual void v38();
   virtual void v3C(); virtual void v40(); virtual void v44(); virtual void v48();
-  virtual void v4C(); virtual void v50(void* stream);
-};
-struct DatabasePackedFile_s0068_4ee0 : IDatabasePackedFile_s0068_4ee0 {
-  DatabasePackedFile_s0068_4ee0(const wchar_t* name, void* alloc);// 0x008d9f80
-};
-struct MemoryStream_s0068_4ee0 {
-  char mData[0x24];
-  MemoryStream_s0068_4ee0(void* shared, int size, const char* name); // 0x0093c270
+  virtual void v4C();
+  virtual void SetStream(EA::IO::MemoryStreamOps* pStream);       // +0x50
+  char mData[0x384];
+  DatabasePackedFile(const wchar_t* pPath, IAlloc* pAllocator);   // 0x008d9f80
 };
 struct IDatabaseOwner_s0068_4ee0 {
   virtual void v00(); virtual void v04(); virtual void v08(); virtual void v0C();
@@ -3842,48 +3857,23 @@ bool FUN_00685710(int param1, void** param2) {
 
 // @ 0x00685770
 bool FUN_00685770(IDatabaseOwner_s0068_4ee0* owner, const wchar_t* path, int flag) {
-  FileStream_s0068_4ee0 fs(path);
-  if (!fs.Open(1, 3, 1, 0))
-    return false;
-  int size = fs.GetSize();
-  if (size == -1) {
-    fs.Close();
-    return false;
+  EA::IO::FileStream file(path);
+  if (file.Open(1, 3, 1, 0)) {
+    const int size = file.GetSize();
+    if (size != -1) {
+      SharedPtrHolder_s0068_4ee0 data(new ("App/DPFMemory/SharedPointer", 0, 0, 0, 0) EA::IO::SharedPointer(size, "UTF/SharedPointer/Data"));
+      if (file.Read(data.GetData(), size) == (unsigned)size) {
+        DatabasePackedFile* const db = new ("App/DatabasePackedFile", 0, 0, 0, 0) DatabasePackedFile(0, 0);
+        db->Init();
+        db->SetStream(new ("App/DPFMemory/MemoryStream", 0, 0, 0, 0) EA::IO::MemoryStreamOps(data.get(), (void*)size, (int)"UTF/MemoryStream"));
+        db->Open(1, 3, 0);
+        owner->v50(1, db, flag);
+        return true;
+      }
+    }
+    file.Close();
   }
-
-  SharedPointer_s0068_4ee0* sp = (SharedPointer_s0068_4ee0*)ZoneNew(
-      0x18, "App/DPFMemory/SharedPointer", 0, 0, 0, 0);
-  if (sp != 0)
-    sp = new (sp) SharedPointer_s0068_4ee0(size, "UTF/SharedPointer/Data");
-  if (sp != 0)
-    _InterlockedExchangeAdd(&sp->mRefCount, 1);
-
-  if (fs.Read(sp->mpData, (unsigned int)size) != (unsigned int)size) {
-    SharedPtrHolder_s0068_4ee0 holder;
-    holder.mpObject = sp;
-    holder.Release();
-    fs.Close();
-    return false;
-  }
-
-  void* dbMem = EAAlloc(0x388, "App/DatabasePackedFile", 0, 0, 0, 0);
-  IDatabasePackedFile_s0068_4ee0* db = dbMem != 0
-      ? (IDatabasePackedFile_s0068_4ee0*)new (dbMem) DatabasePackedFile_s0068_4ee0((const wchar_t*)0, 0)
-      : 0;
-  db->v04();
-
-  void* msMem = EAAlloc(0x24, "App/DPFMemory/MemoryStream", 0, 0, 0, 0);
-  MemoryStream_s0068_4ee0* ms = msMem != 0
-      ? new (msMem) MemoryStream_s0068_4ee0(sp, size, "UTF/MemoryStream")
-      : 0;
-  db->v50(ms);
-  db->v18(1, 3, 0);
-  owner->v50(1, db, flag);
-
-  SharedPtrHolder_s0068_4ee0 holder;
-  holder.mpObject = sp;
-  holder.Release();
-  return true;
+  return false;
 }
 
 // @ 0x00685980
@@ -5024,3 +5014,6 @@ extern "C" u8 gMagicB[72] = { 92, 163, 241, 230, 0, 0, 0, 0, 0, 0, 0, 0, 92, 163
 
 // @ 0x01219c70 __unwindfunclet$?DoInsertValue@ElementVector@port_006831f0@@QAEXPAUElement@2@ABU32@@Z$0
 // (the unwind funclet the compiler emits for the function at 0x006831f0)
+
+// @ 0x0120c440 __unwindfunclet$?FUN_00685770@@YA_NPAUIDatabaseOwner_s0068_4ee0@@PB_WH@Z$0
+// (the unwind funclet the compiler emits for the function at 0x00685770)
