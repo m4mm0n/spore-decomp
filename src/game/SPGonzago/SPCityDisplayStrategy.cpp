@@ -94,7 +94,7 @@ struct SimSingleton;
 extern SimSingleton* g_SimSingleton;  // 0x0167a60c
 namespace Ns00ae4fd0 { struct SimSingleton_s00ae4fd0 { SimSingleton_s00ae4fd0(); }; }  // 0x00ae5c30
 namespace mig_s00b99070 { void* FindPlaceholder(unsigned int id); }  // 0x00b993c0
-namespace Ns00ae3ed0 { void __stdcall StartEffect_s00ae3ed0(const rw::math::fpu::Vector3Template<float, 0>& position, const rw::math::fpu::QuaternionTemplate<float, 0>& orientation); }  // 0x00ae4810
+namespace Ns00ae3ed0 { void __stdcall StartEffect(const rw::math::fpu::Vector3Template<float, 0>& position, const rw::math::fpu::QuaternionTemplate<float, 0>& orientation); }  // 0x00ae4810
 namespace SP { class cCivModeStrategy { public: void SetCameraTrackObject(cSpatialObject* object); }; }  // 0x00cf8d70
 namespace SP { class cUIMissionCardPanel { public: void SetCardsVisibility(bool bVisible); }; }  // 0x00e14c10
 namespace eastl { struct rbtree_node_base; }
@@ -1162,7 +1162,7 @@ void cCityDisplayStrategy::UpdateMinimapCityIcon(int icon)
 
   switch (icon) {
     case 1:
-      ((IconEffectFn)Ns00ae3ed0::StartEffect_s00ae3ed0)(this, entry.GetQuaternion(), entry.GetPosition());
+      ((IconEffectFn)Ns00ae3ed0::StartEffect)(this, entry.GetQuaternion(), entry.GetPosition());
       break;
     case 2:
       entry.GetIconObject()[1] &= ~1u;
@@ -1174,7 +1174,7 @@ void cCityDisplayStrategy::UpdateMinimapCityIcon(int icon)
     MinimapVectorElem& building = **it;
     switch (icon) {
       case 1:
-        ((IconEffectFn)Ns00ae3ed0::StartEffect_s00ae3ed0)(this, building.mEntry.GetQuaternion(), building.mEntry.GetPosition());
+        ((IconEffectFn)Ns00ae3ed0::StartEffect)(this, building.mEntry.GetQuaternion(), building.mEntry.GetPosition());
         break;
       case 2:
         building.mEntry.GetIconObject()[1] &= ~1u;
