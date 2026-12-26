@@ -5243,7 +5243,7 @@ struct cBehaviorSpaceTurret;
 int __cdecl AddPosseMember(cBehaviorSpaceTurret* pTurret, void* pCreature);  // 0x00d54330
 }
 void* PosseSim_Instance();                                                   // 0x00d539d0
-struct Vec2b { void Free(); };                                               // 0x008e2b20
+struct FixedPtrVec { void Free(); };                                              // 0x008e2b20
 struct Proposer_s00d9f840 {                                                  // a creature
   virtual void AddRef();
   virtual void Release();                                                    // +0x04
@@ -5263,7 +5263,7 @@ struct ProposerRef_s00d9f840 {                                               // 
 };
 struct ProposerVector_s00d9f840 {
   ProposerRef_s00d9f840* mpBegin;
-  ~ProposerVector_s00d9f840() { ((Vec2b*)this)->Free(); }
+  ~ProposerVector_s00d9f840() { ((FixedPtrVec*)this)->Free(); }
   ProposerRef_s00d9f840& operator[](uint32_t n) { return *(mpBegin + n); }
 };
 struct Proposal_s00d9f840 {                                                  // the data of the action

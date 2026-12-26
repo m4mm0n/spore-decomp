@@ -8,6 +8,7 @@
 #include <new>
 #include <intrin.h>
 #include "cSPUILayout.h"
+#include "EA/AutoRefCount.h"
 void operator delete[](void*);  // 0x00f47380
 struct CursorResource;
 bool __stdcall LoadCursorFromFile(wchar_t const*, CursorResource*);  // 0x008026b0
@@ -456,10 +457,11 @@ struct DragCaptureWindow {
   CursorWindow mWindow;
   DragCaptureWindow* Construct();                   // 0x007f3160
 };
-struct CountedSlot_s008040e0 {                      // EA::AutoRefCount<T>, assigned out of line
-  RefCounted_s00803bd0* mp;
-  CountedSlot_s008040e0& operator=(RefCounted_s00803bd0* object);   // 0x00b5f950
-};
+namespace EA { namespace UTFWinControls { class IWinText; } }
+// every AutoRefCount<T>::operator=(T*) is the same code; retail keeps one copy
+template <> EA::AutoRefCount<EA::UTFWinControls::IWinText>&
+EA::AutoRefCount<EA::UTFWinControls::IWinText>::operator=(EA::UTFWinControls::IWinText* pObject);   // 0x00b5f950
+typedef EA::AutoRefCount<EA::UTFWinControls::IWinText> CountedSlot_s008040e0;
 namespace EA { namespace Allocator { struct ICoreAllocator; } }
 namespace EA { namespace UTFWin { extern "C" void* GetDefaultAllocator_009512c0() throw(...); } }   // 0x009512c0
 void* AllocAligned(uint32_t size, uint32_t align, const char* name, EA::Allocator::ICoreAllocator* allocator);   // 0x009512d0
@@ -478,7 +480,7 @@ bool DragDropCaptureWin::Sub8040e0(const DragCallback& callback, void* object)
   ((AssignCallback_fn)&FUN_00803b70)(&current, &callback);
   if (!current.Setup())
     return false;
-  (CountedSlot_s008040e0&)p = (RefCounted_s00803bd0*)object;
+  (CountedSlot_s008040e0&)p = (EA::UTFWinControls::IWinText*)object;
 
   DragEvent e;
   e.type = 0x7be2440;
@@ -498,7 +500,7 @@ bool DragDropCaptureWin::Sub8040e0(const DragCallback& callback, void* object)
   DragCaptureWindow* const constructed = memory ? memory->Construct() : 0;
   CursorWindow* const created = constructed ? &constructed->mWindow : 0;
   CountedSlot_s008040e0& windowSlot = (CountedSlot_s008040e0&)win;
-  windowSlot = (RefCounted_s00803bd0*)created;
+  windowSlot = (EA::UTFWinControls::IWinText*)created;
   ParentWindow_s00803bd0*& window = (ParentWindow_s00803bd0*&)win;
 
   float area[4] = { 0.0f, 0.0f, 0.0f, 0.0f };

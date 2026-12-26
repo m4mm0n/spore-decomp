@@ -476,7 +476,7 @@ CallbackProcessor::CallbackProcessor(int* ca, int* cb, EA::Stopwatch* sw, bool t
 {
     mEntries.reserve(0x20);
     EA::Thread::MutexParameters params(true, 0);
-    mMutex.Init(&params);
+    ((EA::Thread::Mutex_s0092_15c0*)&mMutex)->Init(&params);
     mbRunning = true;
 }
 }}  // namespace EA::CallbackSystem

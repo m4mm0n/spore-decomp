@@ -6913,33 +6913,31 @@ void EntryPanel_s00e4_00f0::UpdateRange() {
 }
 
 // ---- 0x00e40420: turn over the current timeline card and show a random creation on it
-namespace UI {
-struct TimelineSporepediaCardData {
+struct cTimelineSporepediaCardData {
     virtual void D00();                          // +0x00
     virtual void SetAsset(const void* assetId);  // +0x04
     virtual void Reset();                        // +0x08
-    TimelineSporepediaCardData();                // 0x00642100
+    cTimelineSporepediaCardData();                // 0x00642100
     char mPad04[0x78 - 0x04];
 };
-}
-struct TimelineSporepediaCardView {              // an AssetView
+struct AssetView_fa20 {                          // defined in SPEditors/SPUIAssetView.cpp
     virtual void V00(); virtual void V04(); virtual void V08(); virtual void V0c(); virtual void V10(); virtual void V14(); virtual void V18();
-    virtual void SetContent(IWindow_s00e3_7f90* window, UI::TimelineSporepediaCardData* data, int a, int b);   // +0x1c
+    virtual void SetContent(IWindow_s00e3_7f90* window, cTimelineSporepediaCardData* data, int a, int b);   // +0x1c
     virtual void Reset();                        // +0x20
     virtual void V24();
     virtual void SetVisible(bool visible);       // +0x28
     virtual void V2c();
     virtual void SetFlags(bool a, bool b);       // +0x30
-    TimelineSporepediaCardView();                // 0x00657f70
+    AssetView_fa20();                // 0x00657f70
     char mPad04[0x108 - 0x04];
 };
 struct CardDataRef {
-    UI::TimelineSporepediaCardData* mpObject;
-    CardDataRef& operator=(UI::TimelineSporepediaCardData* object);      // 0x006428c0
+    cTimelineSporepediaCardData* mpObject;
+    CardDataRef& operator=(cTimelineSporepediaCardData* object);      // 0x006428c0
 };
 struct CardViewRef {
-    TimelineSporepediaCardView* mpObject;
-    CardViewRef& operator=(TimelineSporepediaCardView* object);          // 0x00b5f950
+    AssetView_fa20* mpObject;
+    CardViewRef& operator=(AssetView_fa20* object);          // 0x00b5f950
 };
 struct CardRotation {
     float x, y, z, w;
@@ -6978,10 +6976,11 @@ struct TimelineCards_s00e4_0420 {
     }
     bool FUN_00e40420();
 };
+extern "C" unsigned char SetWindowImage_00807bb0(UIWindowInterface* window, const EA::ResourceMan::Key* image, int state) throw(...);
 static __forceinline void ClearImage(UIWindowInterface* window)
 {
     const EA::ResourceMan::Key noImage(0, 0, 0);
-    SetWindowImage(window, &noImage, 0);
+    SetWindowImage_00807bb0(window, &noImage, 0);
 }
 static __forceinline void SetRotation(IWindow_s00e3_7f90* window, const CardRotation& rotation)
 {
@@ -6998,19 +6997,19 @@ bool TimelineCards_s00e4_0420::FUN_00e40420()
         if (mpAnimator && card) {
             CardAssetId asset(PickAsset());
             CardDataRef& data = mCardData;
-            if (UI::TimelineSporepediaCardData* const old = data.mpObject)
+            if (cTimelineSporepediaCardData* const old = data.mpObject)
                 old->Reset();
             if (!data.mpObject)
-                data = new("UI/TimelineSporepediaCardData", 0, 0, 0, 0) UI::TimelineSporepediaCardData();
+                data = new("UI/TimelineSporepediaCardData", 0, 0, 0, 0) cTimelineSporepediaCardData();
             if (asset.mKey.mInstance != 0 && asset.mKey.mGroup != 0 && asset.mKey.mType != 0)
                 data.mpObject->SetAsset(&asset);
 
             CardViewRef& view = mCardViews[index];
-            if (TimelineSporepediaCardView* const old = view.mpObject)
+            if (AssetView_fa20* const old = view.mpObject)
                 old->Reset();
             if (!view.mpObject)
-                view = new("UI/TimelineSporepediaCardView", 0, 0, 0, 0) TimelineSporepediaCardView();
-            UI::TimelineSporepediaCardData* const shown = mCardData.mpObject;
+                view = new("UI/TimelineSporepediaCardView", 0, 0, 0, 0) AssetView_fa20();
+            cTimelineSporepediaCardData* const shown = mCardData.mpObject;
             view.mpObject->SetContent(card, shown, 1, 0);
             view.mpObject->SetFlags(false, false);
             view.mpObject->SetVisible(true);
