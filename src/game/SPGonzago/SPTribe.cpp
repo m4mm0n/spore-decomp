@@ -6295,7 +6295,8 @@ void cTribe_s00c9_0b40::RefreshAreaEffect()
   t.mFlags_00 |= 2;
   t.mStamp_02++;
 
-  mAreaEffect_19d4 = body->AddTransform(&t, mEffectId_2d4);
+  const unsigned effectId = mEffectId_2d4;
+  mAreaEffect_19d4 = body->AddTransform(&t, effectId);
 }
 
 Vec3 g_1695448;          // 0x01695448

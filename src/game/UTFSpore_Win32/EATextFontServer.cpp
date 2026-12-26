@@ -1882,7 +1882,7 @@ void FaceSourceListBase::DoAssign(FaceConstIter first, FaceConstIter last, false
 }
 
 // ============================================================================
-// 0x0088e210 -- FontPtrList copy constructor (from s0088e980, non-matching)
+// 0x0088e210 -- FontPtrList copy constructor (from s0088e980)
 // ============================================================================
 namespace ns0088e980 {
 typedef unsigned int size_t_e980;
@@ -1912,16 +1912,17 @@ struct FaceSourceListBase : ns0088e740::FaceSourceListBase {
     FaceSourceListBase(const fixed_node_allocator_e980<0x380, 0xe0, 4>& a) : ns0088e740::FaceSourceListBase(), mAllocator(a) { DoInit(); }
     void DoInit() { mNode.mpNext = &mNode; mNode.mpPrev = &mNode; }
     void assign(const ns0088e740::ListNodeBase_s0088e740* first, const ns0088e740::ListNodeBase_s0088e740* last)
-    { DoAssign(ns0088e740::FaceConstIter(first), ns0088e740::FaceConstIter(last), ns0088e740::false_type()); }
+    {
+        ns0088e740::false_type tag;
+        DoAssign(ns0088e740::FaceConstIter(first), ns0088e740::FaceConstIter(last), tag);
+    }
 };
 struct FaceSourceList : FaceSourceListBase {
     char mBuffer[0x380];
     __declspec(noinline) FaceSourceList(const FaceSourceList& x);
 };
 
-// @ 0x0088e980
-// Nonmatching (proved equivalent in the slice): retail loads the uninitialized tag word and x from
-// the same argument slot as two loads; ours loads once, pushes, then reloads (6 instructions).
+// @ 0x0088e980 ??0FaceSourceList@ns0088e980@@QAE@ABU01@@Z
 FaceSourceList::FaceSourceList(const FaceSourceList& x)
     : FaceSourceListBase(fixed_node_allocator_e980<0x380, 0xe0, 4>(mBuffer))
 {
@@ -1942,7 +1943,7 @@ struct FontPtrList : FontPtrListBase {
     __declspec(noinline) FontPtrList(const FontPtrList& x) throw();
 };
 
-// @ 0x0088e210
+// @ 0x0088e210 ??0FontPtrList@ns0088e980@@QAE@ABU01@@Z
 FontPtrList::FontPtrList(const FontPtrList& x) throw()
     : FontPtrListBase(fixed_node_allocator_e980<0x30, 0xc, 4>(mBuffer))
 {

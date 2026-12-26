@@ -3475,11 +3475,10 @@ hkBroadPhaseBorder::hkBroadPhaseBorder(hkWorld_s010a_22b0* world, BroadPhaseBord
     m_world = world;
     m_behaviour = behaviour;
     addReference();
-    ((hkWorld_s00ae_f610*)world)->addWorldDeletionListener(this);
+    ((hkWorld_s00ae_f610*)world)->addWorldDeletionListener(static_cast<hkWorldDeletionListener_s010a_22b0*>(this));
 
-    const hkAabb_s010a_22b0& bounds = world->m_broadPhaseBorder;
-    const hkReal minX = bounds.m_min.x, minY = bounds.m_min.y, minZ = bounds.m_min.z;
-    const hkReal maxX = bounds.m_max.x, maxY = bounds.m_max.y, maxZ = bounds.m_max.z;
+    const hkVector4_s010a_22b0 minimum = m_world->m_broadPhaseBorder.m_min;
+    const hkVector4_s010a_22b0 maximum = m_world->m_broadPhaseBorder.m_max;
 
     struct PhantomFactory
     {
@@ -3487,35 +3486,35 @@ hkBroadPhaseBorder::hkBroadPhaseBorder(hkWorld_s010a_22b0* world, BroadPhaseBord
         {
             hkAabbPhantom* phantom = (hkAabbPhantom*)hkMemory::s_instance->allocateChunk(0xa0, 0x2e);
             phantom->m_memSizeAndFlags = 0xa0;
-            new ((void*)phantom) hkAabbPhantom(aabb, 0);
+            phantom = new (phantom) hkAabbPhantom(aabb, 0);
             phantom->m_phantomType = 3;
-            ((hkPhantom_s0108_e080*)phantom)->overlapPushBack(owner);
+            phantom->overlapPushBack(owner);
             return phantom;
         }
     };
 
-    hkAabb_s010a_22b0 aabb;
-    hkAabb_set(aabb, maxX, minY, minZ, maxX, maxY, maxZ);
+    __declspec(align(16)) hkAabb_s010a_22b0 aabb;
+    hkAabb_set(aabb, maximum.x, minimum.y, minimum.z, maximum.x, maximum.y, maximum.z);
     m_phantoms[0] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[0]);
 
-    hkAabb_set(aabb, minX, minY, minZ, minX, maxY, maxZ);
+    hkAabb_set(aabb, minimum.x, minimum.y, minimum.z, minimum.x, maximum.y, maximum.z);
     m_phantoms[1] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[1]);
 
-    hkAabb_set(aabb, minX, maxY, minZ, maxX, maxY, maxZ);
+    hkAabb_set(aabb, minimum.x, maximum.y, minimum.z, maximum.x, maximum.y, maximum.z);
     m_phantoms[2] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[2]);
 
-    hkAabb_set(aabb, minX, minY, minZ, maxX, minY, maxZ);
+    hkAabb_set(aabb, minimum.x, minimum.y, minimum.z, maximum.x, minimum.y, maximum.z);
     m_phantoms[3] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[3]);
 
-    hkAabb_set(aabb, minX, minY, maxZ, maxX, maxY, maxZ);
+    hkAabb_set(aabb, minimum.x, minimum.y, maximum.z, maximum.x, maximum.y, maximum.z);
     m_phantoms[4] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[4]);
 
-    hkAabb_set(aabb, minX, minY, minZ, maxX, maxY, minZ);
+    hkAabb_set(aabb, minimum.x, minimum.y, minimum.z, maximum.x, maximum.y, minimum.z);
     m_phantoms[5] = PhantomFactory::create(aabb, this);
     ((hkWorld_s00ae_f610*)world)->addPhantom((hkPhantom_s0108_2350*)m_phantoms[5]);
 }

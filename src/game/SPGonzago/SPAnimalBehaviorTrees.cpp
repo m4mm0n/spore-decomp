@@ -15214,13 +15214,15 @@ static __forceinline SP::cSPVector3 Sum(const SP::cSPVector3& a, const SP::cSPVe
     v.z = a.z + b.z;
     return SP::cSPVector3(v.x, v.y, v.z);
 }
-static __forceinline SP::cSPVector3 Negated(const SP::cSPVector3& a)
+static __forceinline void NegateInto(const SP::cSPVector3& a, SP::cSPVector3& out)
 {
     float3 v;
     v.x = -a.x;
     v.y = -a.y;
     v.z = -a.z;
-    return SP::cSPVector3(v.x, v.y, v.z);
+    out.x = v.x;
+    out.y = v.y;
+    out.z = v.z;
 }
 
 // @ 0x00d89fb0
@@ -15246,22 +15248,22 @@ bool FUN_00d89fb0(cSPCreatureBase_s00d8_9430* c, int, int, int, int, ReceiveItem
     st->mTargetIndex = c->mpE40[idx * 9];
 
     // stand in front of the giver, both bodies' lengths away, and face it
+    struct Approach {
+        cSPVector3 facing;
+        cSPVector3 forward;
+        cSPVector3 scratch;
+    } target;
     float reach = c->mLoco.GetHeight() + st->mpGiver.mpObject->GetHeight();
     cSPCreatureBase_s00d8_9430* giver = st->mpGiver.mpObject;
-    cSPVector3 forward;
-    cSPVector3 off = Scaled(*giver->GetForward(&forward), reach);
+    cSPVector3 off = Scaled(*giver->GetForward(&target.forward), reach);
     cSPVector3 spot = Sum(*giver->GetPosition(), off);
-    {
-        cSPVector3 surface;
-        st->mDesiredPos = *(const cSPVector3*)((const ::SP::cPlanetModel_s00b8_15a0__match*)::SP::PlanetModel())
-                               ->DirectionToSurfacePosition((::cSPVector3*)&surface, (const ::cSPVector3*)&spot);
-    }
+    st->mDesiredPos = *(const cSPVector3*)((const ::SP::cPlanetModel_s00b8_15a0__match*)::SP::PlanetModel())
+                           ->DirectionToSurfacePosition((::cSPVector3*)&target.scratch, (const ::cSPVector3*)&spot);
+
     float speed = c->mLoco.GetHeight();
-    {
-        cSPVector3 giverForward;
-        cSPVector3 facing = Negated(*st->mpGiver.mpObject->GetForward(&giverForward));
-        c->MoveToPointAndFacingAtSpeed(2, &st->mDesiredPos, &facing, speed, g_1470f1c);
-    }
+    const cSPVector3& current = *st->mpGiver.mpObject->GetForward(&target.scratch);
+    NegateInto(current, target.facing);
+    c->MoveToPointAndFacingAtSpeed(2, &st->mDesiredPos, &target.facing, speed, g_1470f1c);
 
     st->mOverallReceiveTime = 0.0f;
     st->mHeldOutItemTime = 0.0f;
