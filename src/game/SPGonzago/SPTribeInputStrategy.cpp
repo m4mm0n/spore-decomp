@@ -17,6 +17,8 @@
 #include "SP/cTerrainEditor.h"
 #include "SP/Accessor.h"
 #include "EA/Messaging/Server.h"
+#include "EA/Messaging/IHandler.h"
+#include "EA/Messaging/AutoHandler.h"
 namespace SP { void* GetActivePlanet(); }
 namespace SP { cPlanetModel* PlanetModel(); }
 extern "C" void* gPropertyManager;
@@ -1129,30 +1131,23 @@ struct EditorRef_s00cd1470 {                                        // EA::AutoR
         return *this;
     }
 };
-struct IHandler_s00cd1470 { virtual bool HandleMessage(uint32_t id, void* message); };
-struct AutoHandler_s00cd1470 {                                      // EA::Messaging::AutoHandler
-    EA::Messaging::Server* mpServer;                                // +0x00
-    IHandler_s00cd1470* mpHandler;                                  // +0x04
-    const uint32_t* mpIdArray;                                      // +0x08
-    uint32_t mnIdArrayCount;                                        // +0x0c
-    int mnPriority;                                                 // +0x10
-    __forceinline void AddHandler(EA::Messaging::Server* server, IHandler_s00cd1470* handler, const uint32_t* ids, uint32_t count)
-    {
-        mpServer = server;
-        mpHandler = handler;
-        mpIdArray = ids;
-        mnIdArrayCount = count;
-        mnPriority = 0;
-        if (server && handler) {
-            for (uint32_t i = 0; i < count; ++i)
-                server->AddHandler((EA::Messaging::IHandler*)handler, ids[i]);
-        }
+static __forceinline void AddHandler_s00cd1470(EA::Messaging::AutoHandler& handlers, EA::Messaging::Server* server,
+                                                EA::Messaging::IHandler* handler, const uint32_t* ids, uint32_t count)
+{
+    handlers.mpServer = server;
+    handlers.mpHandler = handler;
+    handlers.mpIdArray = (unsigned int*)ids;
+    handlers.mnIdArrayCount = count;
+    handlers.mnPriority = 0;
+    if (server && handler) {
+        for (uint32_t i = 0; i < count; ++i)
+            server->AddHandler(handler, ids[i]);
     }
-};
+}
 struct InputStrategy_s00cd1470 { virtual void v00(); char pad04[0x3c - 4]; };
-struct cTribeEditorInputStrategy_s00cd1470 : InputStrategy_s00cd1470, IHandler_s00cd1470 {
+struct cTribeEditorInputStrategy_s00cd1470 : InputStrategy_s00cd1470, EA::Messaging::IHandler {
     int mPad40;
-    AutoHandler_s00cd1470 mAutoHandler;                             // +0x44
+    EA::Messaging::AutoHandler mAutoHandler;                         // +0x44
     float mDragDistanceSquared;                                     // +0x58, name inferred
     EditorRef_s00cd1470 mEditor;                                    // +0x5c
     Simulator::IntVecMap mStates;                                   // +0x60
@@ -1165,7 +1160,7 @@ void cTribeEditorInputStrategy_s00cd1470::Init()
 {
     ((cSPUITCCCursorStrategy*)this)->RegisterCursors();
     ((ITerrainCursor_s00cd1470*)SP_GetGameTerrainCursor())->SetMode(0);
-    mAutoHandler.AddHandler(SP::MessageServer(), this, kTribeEditorMessages, 40);
+    AddHandler_s00cd1470(mAutoHandler, SP::MessageServer(), this, kTribeEditorMessages, 40);
 
     IInputManager_s00cd1470* const input = (IInputManager_s00cd1470*)SP::GameInputManager();
     input->RegisterMessage(0x4518420, "TribeBanContent");
