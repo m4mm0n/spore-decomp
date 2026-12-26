@@ -158,7 +158,6 @@ struct cSPOLDPaletteItemUIDragAndBuy {  // defined in SPGonzago/SPClassGetters.c
     SP::cSPPaletteItem* GetPaletteItem();  // 0x008414c0
 }; }
 extern "C" char kEastlAllocFile[];  // 0x013ebb38
-extern "C" char g_13f09b4[];
 extern "C" void* __cdecl memmove(void* dst, const void* src, unsigned int bytes);
 // EASTL's allocation function and vector members for plain 4-byte elements.  Their bodies are visible to the callers in
 // this file, as in retail: a local whose address only they get stays in registers across the other calls.
@@ -169,8 +168,8 @@ extern "C" void* __cdecl memcpy(void* dst, const void* src, unsigned int bytes);
 __declspec(noinline) inline void* EASTL_Allocate(void*, unsigned int size, unsigned int alignment, unsigned int offset)  // 0x0042dee0
 {
     if (alignment <= 8)
-        return ::operator new[](size, (const char*)g_13f09b4, 0, 0, (const char*)kEastlAllocFile, 0xd1);
-    return ::operator new[](size, alignment, offset, (const char*)g_13f09b4, 0, 0, (const char*)kEastlAllocFile, 0xe5);
+        return ::operator new[](size, "Editor", 0, 0, (const char*)kEastlAllocFile, 0xd1);
+    return ::operator new[](size, alignment, offset, "Editor", 0, 0, (const char*)kEastlAllocFile, 0xe5);
 }
 template <class T>
 __forceinline void InsertVectorValue(T*& begin, T*& end, T*& capacity, void* allocator, T* position, const T& value)
