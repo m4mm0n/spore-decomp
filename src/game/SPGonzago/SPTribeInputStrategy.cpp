@@ -1064,7 +1064,7 @@ void SP::cTribeInputStrategy::Init(cSPUIInputOwner* pOwner)
 
 // ---- supporting types for 0x00cd1470 ----
 class cSPUITCCCursorStrategy { public: void RegisterCursors(); };   // 0x00cce610
-class cCommunityEditor { public: cCommunityEditor(); private: char mData[0x2fc]; };   // 0x00d0d200
+namespace Simulator { class cCommunityEditor { public: cCommunityEditor(); private: char mData[0x2fc]; }; }   // 0x00d0d200
 struct IWindow;
 struct cCommunityEditor_s00d0_a160 {
     void Init(uint32_t const* pLayoutId, uint32_t propKey, IWindow* pBudget, uint8_t bFlag);   // 0x00d0a760
@@ -1117,7 +1117,7 @@ struct IRefCounted_s00cd1470 {                                      // the edito
 };
 struct EditorRef_s00cd1470 {                                        // EA::AutoRefCount
     IRefCounted_s00cd1470* mpObject;
-    __forceinline EditorRef_s00cd1470& operator=(cCommunityEditor* editor)
+    __forceinline EditorRef_s00cd1470& operator=(Simulator::cCommunityEditor* editor)
     {
         IRefCounted_s00cd1470* const object = (IRefCounted_s00cd1470*)editor;
         if (object != mpObject) {
@@ -1168,7 +1168,7 @@ void cTribeEditorInputStrategy_s00cd1470::Init()
     input->RegisterMessage(0x6203086, "TribeInspectAsset");
     input->RegisterMessage(0x6203086, "InspectAssetToolToggled");
 
-    mEditor = new("Simulator/cCommunityEditor", 0, 0, 0, 0) cCommunityEditor();
+    mEditor = new("Simulator/cCommunityEditor", 0, 0, 0, 0) Simulator::cCommunityEditor();
     if (mEditor.mpObject)
         ((cCommunityEditor_s00d0_a160*)mEditor.mpObject)->Init(&kTribeEditorLayoutFilename, 0x19e50d45, 0, 0);
 
