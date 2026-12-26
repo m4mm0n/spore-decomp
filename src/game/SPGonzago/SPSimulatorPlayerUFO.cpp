@@ -3925,10 +3925,13 @@ static __forceinline void LoadFloat_s01000740(SP::cPropertyList* list, unsigned 
     if (list && ((const SP::cPropertyList*)list)->GetProperty(id, &property) && property->mTypeId == EA::Variant::kTypeFloat)
         value = *(float*)((property->mFlags & 0x30) ? *(void**)property : (void*)property);
 }
-struct __declspec(novtable) cGonzagoSimulator_s0101_54f0 : GonzagoTicker_s01000740, GonzagoOwner_s01000740 {
-    cGonzagoSimulator_s0101_54f0();                         // 0x00b5b6c0
+namespace SP {
+class __declspec(novtable) cGonzagoSimulator_s00b20000 : public GonzagoTicker_s01000740, public GonzagoOwner_s01000740 {
+public:
+    cGonzagoSimulator_s00b20000();                          // 0x00b5b6c0, SPGonzagoSimulator.cpp
 };
-struct cSPSimulatorPlayerUFO_s01000740 : cGonzagoSimulator_s0101_54f0, MsgHandler_s01000740 {
+}
+struct cSPSimulatorPlayerUFO_s01000740 : SP::cGonzagoSimulator_s00b20000, MsgHandler_s01000740 {
     bool     m14, m15, m16, m17, m18;                       // +0x14
     int      m1c;                                           // +0x1c
     bool     m20;                                           // +0x20
