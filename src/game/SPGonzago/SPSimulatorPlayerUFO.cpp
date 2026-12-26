@@ -20,6 +20,7 @@
 #include <math.h>
 #include "EA/Allocator/GlobalOperators.h"
 #include "SP/cGonzagoTimer.h"
+#include "SPGonzago/SPGonzagoSimulatorBase.h"
 #include "SP/cMWModel.h"
 #include "SP/cMWPickInfo.h"
 #include <stddef.h>
@@ -3853,8 +3854,6 @@ void cSPSimulatorPlayerUFO_s01001110::Shutdown()
 
 namespace SP { extern "C" bool GetPropertyAsVector3(cPropertyList const* list, unsigned int id, cSPVector3* value) throw(...); }   // 0x006a1110
 // ---- helpers for 0x01000740 (cSPSimulatorPlayerUFO::cSPSimulatorPlayerUFO) ----
-struct GonzagoTicker_s01000740 { virtual void a0(); int mPad04; };
-struct GonzagoOwner_s01000740 { virtual void b0(); int mPad0c; };
 struct MsgHandler_s01000740 { __forceinline MsgHandler_s01000740() { _ReadWriteBarrier(); }  /* its vtable goes in before the members */ virtual void c0(); };         // EA::Messaging::IMsgHandler
 struct Counted;
 struct CountedPtrVector { __declspec(noalias) void DoInsertValue(Counted** position, Counted** value); };   // 0x00423c40, SPSolarSystem.cpp
@@ -3925,12 +3924,6 @@ static __forceinline void LoadFloat_s01000740(SP::cPropertyList* list, unsigned 
     if (list && ((const SP::cPropertyList*)list)->GetProperty(id, &property) && property->mTypeId == EA::Variant::kTypeFloat)
         value = *(float*)((property->mFlags & 0x30) ? *(void**)property : (void*)property);
 }
-namespace SP {
-class __declspec(novtable) cGonzagoSimulator_s00b20000 : public GonzagoTicker_s01000740, public GonzagoOwner_s01000740 {
-public:
-    cGonzagoSimulator_s00b20000();                          // 0x00b5b6c0, SPGonzagoSimulator.cpp
-};
-}
 struct cSPSimulatorPlayerUFO_s01000740 : SP::cGonzagoSimulator_s00b20000, MsgHandler_s01000740 {
     bool     m14, m15, m16, m17, m18;                       // +0x14
     int      m1c;                                           // +0x1c
@@ -3956,10 +3949,10 @@ struct cSPSimulatorPlayerUFO_s01000740 : SP::cGonzagoSimulator_s00b20000, MsgHan
     cSPVector3 mC0;                                         // +0xc0
     int      mCC, mD0, mD4, mD8, mDC;                       // +0xcc
 
-    cSPSimulatorPlayerUFO_s01000740();
-    virtual void a0();
-    virtual void b0();
-    virtual void c0();
+    cSPSimulatorPlayerUFO_s01000740();                      // 0x01000740
+    virtual void OnTick() = 0;
+    virtual void AsInterface() = 0;
+    virtual void c0() = 0;
 };
 
 // @ 0x01000740
