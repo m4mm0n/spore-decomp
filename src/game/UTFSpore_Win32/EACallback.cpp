@@ -154,10 +154,10 @@ struct Entry {
     int nextTime;
     int lastTime;
     Callback* cb;
-    bool oneShot;
-    char pad1, pad2, pad3;
+    union { bool oneShot; int mFlags; };
 
     Entry() : cb(0) {}
+    Entry(const Entry& o, Callback* callback) : nextTime(o.nextTime), lastTime(o.lastTime), cb(callback), mFlags(o.mFlags) {}
 };
 }
 }
@@ -186,7 +186,7 @@ struct EntryVec {
     __forceinline void push_back(const Entry& value)
     {
         if (e < c)
-            new (e++) Entry(value);
+            new (e++) Entry(value, value.cb);
         else
             DoInsert(e, &value);
     }
@@ -668,8 +668,11 @@ bool CallbackProcessor::Add(Callback* cb, bool oneShot)
         }
         entry->nextTime = cb->mPeriod + now;
         entry->lastTime = now;
-        if (cb->mJitter)
-            entry->nextTime += (int)((EA::Random::RandomLinearCongruential*)&mRandom)->RandomUint32Uniform(cb->mJitter * 2) - cb->mJitter;
+        if (cb->mJitter) {
+            _ReadWriteBarrier();
+            const int jitter = cb->mJitter;
+            entry->nextTime += (int)((EA::Random::RandomLinearCongruential*)&mRandom)->RandomUint32Uniform(jitter * 2) - jitter;
+        }
         if (mbThreaded && *nextDue < entry->nextTime)
             *nextDue = entry->nextTime;
     }

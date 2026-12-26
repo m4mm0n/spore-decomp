@@ -2308,101 +2308,45 @@ struct cTribePlanner_s00ce2420 {
     PlannerGroup* mpPlansEnd;                           // +0x18
     PlannerGroup* mpPlansCapacity;                      // +0x1c
 };
-static __forceinline void WriteUint32_s00ce2420(ISerializer* stream, uint32_t value)
-{
-    ISerializer* const io = stream->GetIO();
-    {
-        uint32_t stored = value;
-        EA::IO::IStream* const target = (EA::IO::IStream*)io->GetStream();
-        EA::IO::WriteUint32(target, &stored, 1, 0);
-    }
-}
-struct PlanWorker_s00ce2420 {                     // cSPCreatureCitizen
-    virtual void v00(); virtual void Release();   // +0x04
-    virtual void v08(); virtual void v0c(); virtual void v10(); virtual void v14(); virtual void v18(); virtual void v1c();
-    virtual void v20(); virtual void v24(); virtual void v28();
-    virtual bool IsDead();                        // +0x2c
-    char    mPad004[0x135 - 0x04];
-    uint8_t mEnabled;                             // +0x135
-    char    mPad136[0xb4c - 0x136];
-    struct Behavior { char mPad000[0x1cc]; uint32_t mFlags; }* mpBehavior;   // +0xb4c
-    char    mPadb50[0xb5e - 0xb50];
-    uint8_t mBusy;                                // +0xb5e
-};
-bool __cdecl FUN_00cdfe40(cCitizen* worker);      // 0x00cdfe40 !IsValidWorker
-static __forceinline bool IsValidWorker_s00ce2420(PlanWorker_s00ce2420* worker)
-{
-    uint64_t flags;
-    return worker && !worker->IsDead() && worker->mEnabled && !worker->mBusy
-        && (flags = *(const uint64_t*)&worker->mpBehavior->mFlags & 0x2000000, (uint32_t)(flags >> 32) == 0) && (uint32_t)flags == 0;
-}
-namespace SP { void** __cdecl FUN_00c6ae70(void** first, void** last, void** out, char (__cdecl* pred)(void*)); }   // 0x00c6ae70 eastl::remove_copy_if
-// eastl::remove_if with the predicate inlined in its find_if
-static __forceinline void** RemoveUnfitWorkers(void** first, void** last)
-{
-    for (; first != last; ++first) {
-        if (!IsValidWorker_s00ce2420((PlanWorker_s00ce2420*)*first))
-            break;
-    }
-    if (first != last)
-        return SP::FUN_00c6ae70(first + 1, last, first, (char (__cdecl*)(void*))&FUN_00cdfe40);
-    return first;
-}
-struct CopyImpl { static EA::AutoRefCount<EA::COM::IUnknown32>* do_copy(const EA::AutoRefCount<EA::COM::IUnknown32>*, const EA::AutoRefCount<EA::COM::IUnknown32>*, EA::AutoRefCount<EA::COM::IUnknown32>*); };   // 0x006782c0
-static __forceinline void ReleaseWorkers_s00ce2420(void** first, void** last)
-{
-    for (; first < last; ++first) {
-        if (*first)
-            ((PlanWorker_s00ce2420*)*first)->Release();
-    }
-}
-static __forceinline void EraseWorkers(WorkerList_s00ce_2330& workers, void** first, void** last)
-{
-    typedef EA::AutoRefCount<EA::COM::IUnknown32> Ref;
-    void** const position = (void**)CopyImpl::do_copy((const Ref*)last, (const Ref*)workers.mpEnd, (Ref*)first);
-    ReleaseWorkers_s00ce2420(position, workers.mpEnd);
-    workers.mpEnd -= (last - first);
-}
-// cTribePlanner seen from its serializable base, which is at +8
-struct cTribePlannerWriter_s00ce2420 {
-    void*                        mpVtable;               // planner +0x08
-    uint8_t                      mbPaused;               // +0x0c
-    uint8_t                      mPad0d[3];
-    cBehaviorTreeData_s00ce2420* mpBehaviorTreeData;     // +0x10
-    PlannerGroup*                mpPlansBegin;           // +0x14
-    PlannerGroup*                mpPlansEnd;             // +0x18
-
-    bool Write(int* pSerializer);
-};
 // @ 0x00ce2420
-bool cTribePlannerWriter_s00ce2420::Write(int* pSerializer)
+unsigned char cTribePlanner_Write_s00ce2420(cTribePlanner_s00ce2420* pThis, int* pSerializer)
 {
-    ISerializer* const stream = (ISerializer*)pSerializer;
-    WriteUint32_s00ce2420(stream, 0x9098aeb2);
+    ISerializer* pSer = (ISerializer*)pSerializer;
+    uint32_t uVersion = 0x9098aeb2;
+    EA::IO::WriteUint32((EA::IO::IStream*)pSer->GetIO()->GetStream(), &uVersion, 1, 0);
 
     cVarListSerializer_s00ce2420 varList;
-    varList.ctor((char*)this - 8, &DAT_01581000, 0x1a80d26);
-    const bool result = ((SP::cVarListSerializer*)&varList)->Serialize(*(SP::cIObjectDatabaseOStream*)stream);
-    mpBehaviorTreeData->Write(pSerializer);
+    varList.ctor(pThis, &DAT_01581000, 0x1a80d26);
+    unsigned char bResult = varList.Serialize(pSerializer);
 
-    WriteUint32_s00ce2420(stream, (uint32_t)(mpPlansEnd - mpPlansBegin));
-    PlannerGroup* const end = mpPlansEnd;
-    for (PlannerGroup* group = mpPlansBegin; group != end; ++group) {
-        const uint32_t planType = group->mPlanType;
-        const uint32_t stepCount = (uint32_t)(group->mSteps.mpEnd - group->mSteps.mpBegin);
-        WriteUint32_s00ce2420(stream, planType);
-        WriteUint32_s00ce2420(stream, stepCount);
-        if (group->mPlanType != 0) {
-            for (uint32_t i = 0; i < stepCount; ++i) {
-                cTribePlanData_s00ce_2330& step = group->mSteps.mpBegin[i];
-                EraseWorkers(step.mWorkers, RemoveUnfitWorkers(step.mWorkers.mpBegin, step.mWorkers.mpEnd), step.mWorkers.mpEnd);
-                cVarListSerializer_s00ce2420 stepList;
-                stepList.ctor(&step, &g_01580de0, 0x1a80d26);
-                ((SP::cVarListSerializer*)&stepList)->Serialize(*(SP::cIObjectDatabaseOStream*)stream);
+    if (pThis->mpBehaviorTreeData)
+        pThis->mpBehaviorTreeData->Write(pSerializer);
+
+    uint32_t uGroupCount = (uint32_t)(pThis->mpPlansEnd - pThis->mpPlansBegin);
+    EA::IO::WriteUint32((EA::IO::IStream*)pSer->GetIO()->GetStream(), &uGroupCount, 1, 0);
+
+    PlannerGroup* pGroup = pThis->mpPlansBegin;
+    PlannerGroup* pGroupEnd = pThis->mpPlansEnd;
+    if (pGroup != pGroupEnd) {
+        do {
+            uint32_t uPlanType = pGroup->mPlanType;
+            uint32_t uStepCount = (uint32_t)(pGroup->mSteps.mpEnd - pGroup->mSteps.mpBegin);
+            EA::IO::WriteUint32((EA::IO::IStream*)pSer->GetIO()->GetStream(), &uPlanType, 1, 0);
+            EA::IO::WriteUint32((EA::IO::IStream*)pSer->GetIO()->GetStream(), &uStepCount, 1, 0);
+            if (uStepCount != 0) {
+                cTribePlanData_s00ce_2330* pStep = pGroup->mSteps.mpBegin;
+                cTribePlanData_s00ce_2330* pStepEnd = pGroup->mSteps.mpEnd;
+                do {
+                    cVarListSerializer_s00ce2420 stepList;
+                    stepList.ctor(pStep, &g_01580de0, 0x1a80d26);
+                    stepList.Serialize(pSerializer);
+                    ++pStep;
+                } while (pStep != pStepEnd);
             }
-        }
+            ++pGroup;
+        } while (pGroup != pGroupEnd);
     }
-    return result;
+    return bResult;
 }
 
 // @ 0x00ce23b0
