@@ -2364,7 +2364,20 @@ void AssetView_fa20::InitLayout(bool bRespondsToInput, bool bUseLayoutPool)
 // Globals this file owns
 SpVec g_sporeVec;   // 0x015fa018
 
-cSPUIAnimator::cAnimation SPUICreateWindowAnimationTargetArea(EA::UTFWin::IWindow* window, const EA::RectT<float>& area, const cSPUIAnimator::cAnimationTimer& timer);  // 0x007f7480
+template <class DataT> struct AnimationInstance;             // these are Spui/SPUIAnimation.cpp's
+struct WindowAreaAnimData;
+struct AnimationTimerStorage;
+class IWindowMethods;
+AnimationInstance<WindowAreaAnimData>* __cdecl SPUICreateWindowAnimationTargetArea(
+    AnimationInstance<WindowAreaAnimData>* out, IWindowMethods* target, const EA::RectT<float>* area, AnimationTimerStorage* timer);  // 0x007f7480
+// Room for the animation the factory fills in; it is released like any other.
+struct AreaAnimation_s0066f210 {
+    int mStorage[sizeof(cSPUIAnimator::cAnimation) / sizeof(int)];
+
+    __forceinline AreaAnimation_s0066f210() {}
+    __forceinline ~AreaAnimation_s0066f210() { ((cSPUIAnimator::cAnimation*)this)->cSPUIAnimator::cAnimation::~cAnimation(); }
+    __forceinline AnimationInstance<WindowAreaAnimData>* Out() { return (AnimationInstance<WindowAreaAnimData>*)this; }
+};
 extern const int kWindowNodeOffset_s0066f210;               // 0x01440aec  from a child list's node to its window
 bool __cdecl FUN_0066f130(void* window);                    // 0x0066f130
 
@@ -2436,8 +2449,8 @@ void WindowZoom_s0066f210::Toggle(cSPUILayout* layout, unsigned int id)
             AnimationSequence* sequence;
             cSPUIAnimator::cAnimation& zoom = SPUICreateAnimationSequence(&sequence);
             sequence->AddAnimation(
-                (const AnimationStorage*)&SPUICreateWindowAnimationTargetArea(window, area,
-                    SPUICreateAnimationTimerInterpolation(SPUIHelpers::GetElapsedSeconds(), 0.3f, 2)),
+                (const AnimationStorage*)SPUICreateWindowAnimationTargetArea(AreaAnimation_s0066f210().Out(), (IWindowMethods*)window, &area,
+                    (AnimationTimerStorage*)&SPUICreateAnimationTimerInterpolation(SPUIHelpers::GetElapsedSeconds(), 0.3f, 2)),
                 window, 0);
             sequence->AddAnimation(
                 (const AnimationStorage*)&SPUICreateObjectEventAnimation((ObjectAnimEventFn)&FUN_0066f130, window, EA::Variant()),
