@@ -10646,7 +10646,7 @@ static inline int GetSpiceTierForStar(int starType)
 }
 
 // @ 0x00c72030
-// The spice that a civilization would make on the active planet in 900 seconds (15 minutes).
+// The spice that a civilization would make on the active planet in 3600 seconds (an hour).
 float __cdecl FUN_00c72030(void* civ)
 {
     CPlanet* planet = (CPlanet*)SP::GetActivePlanet();
@@ -10662,7 +10662,7 @@ float __cdecl FUN_00c72030(void* civ)
     if (!planet->GetPlanetRecord()->civs.empty())
         cityCount = (int)planet->GetPlanetRecord()->GetCiv(0)->mCities.size();
 
-    return CalculateSpice(((CivT_s00c71bf0*)civ)->FUN_00bf6fa0_00(0), 0.0f, 900.0f, isPlayerHomeworld,
+    return CalculateSpice(((CivT_s00c71bf0*)civ)->FUN_00bf6fa0_00(0), 0.0f, 3600.0f, isPlayerHomeworld,
                                   isPlayerEmpire, 0, starMultiplier, cityCount, 1);
 }
 

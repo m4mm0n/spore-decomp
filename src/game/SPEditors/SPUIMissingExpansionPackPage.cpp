@@ -67,12 +67,13 @@ struct MissingPage {
 // ---- items of slice s00671840 begin (TODO(rewrite): local stubs, replace by canonical classes)
 extern wchar_t gEmptyString16[];                  // 0x01667bac (the empty wide string; its capacity end is 2 characters on)
 extern const wchar_t kUrlAssetIdParam[] = L"?assetid=";          // 0x014009d0  L"?assetid="
-extern const char kUrlAssetIdFormat[] = "%016x";         // 0x014009c4  L"%016x"
+// wide text: SP::string::sprintf (0x004e0850) is declared for char but formats the wide string
+extern const wchar_t kUrlAssetIdFormat[] = L"%016x";       // 0x014009c4  L"%016x"
 extern const wchar_t kUrlBlocksFirst[] = L"?blocks=";           // 0x01400988  L"?blocks="
 extern const wchar_t kUrlBlocksNext[] = L"&blocks=";            // 0x01400974  L"&blocks="
 extern const wchar_t kUrlPaintsFirst[] = L"?paints=";           // 0x014009b0  L"?paints="
 extern const wchar_t kUrlPaintsNext[] = L"&paints=";            // 0x0140099c  L"&paints="
-extern const char kUrlKeyFormat[] = "%08x!%08x";             // 0x01400960  L"%08x!%08x"
+extern const wchar_t kUrlKeyFormat[] = L"%08x!%08x";           // 0x01400960  L"%08x!%08x"
 extern "C" const wchar_t kUrlComma[];                 // 0x013f027c  L","
 struct UrlString : SP::string {                   // eastl::basic_string<wchar_t>
   wchar_t* mpBegin; wchar_t* mpEnd; wchar_t* mpCapacity; int mAllocator;
@@ -221,7 +222,7 @@ bool MissingPage::ShowMissingExpansionPacks(const EA::ResourceMan::Key* key)
             SP::Pollen::PollinatorAssetDirectory* const assets = Pollinator_0067cb30()->mpAssets;
             if (assets->GetServerId(*key, &serverID, 0) && serverID != 0xffffffffffffffffULL) {
                 ((UrlString_s0059_9bb0*)&url)->AppendString(kUrlAssetIdParam);
-                url.sprintf(kUrlAssetIdFormat, (unsigned)serverID, (unsigned)(serverID >> 32));
+                url.sprintf((const char*)kUrlAssetIdFormat, (unsigned)serverID, (unsigned)(serverID >> 32));
                 first = false;
             }
 
@@ -233,7 +234,7 @@ bool MissingPage::ShowMissingExpansionPacks(const EA::ResourceMan::Key* key)
                     ((UrlString_s0059_9bb0*)&url)->AppendString(first ? kUrlBlocksFirst : kUrlBlocksNext);
                     const int n = blocks.size();
                     for (int i = 0; i < n; ++i) {
-                        url.sprintf(kUrlKeyFormat, blocks.mpBegin[i].groupID, blocks.mpBegin[i].instanceID);
+                        url.sprintf((const char*)kUrlKeyFormat, blocks.mpBegin[i].groupID, blocks.mpBegin[i].instanceID);
                         if (i != n - 1)
                             url.Append(L",");
                     }
@@ -243,7 +244,7 @@ bool MissingPage::ShowMissingExpansionPacks(const EA::ResourceMan::Key* key)
                     url.Append(first ? kUrlPaintsFirst : kUrlPaintsNext);
                     const int n = paints.size();
                     for (int i = 0; i < n; ++i) {
-                        url.sprintf(kUrlKeyFormat, paints.mpBegin[i].groupID, paints.mpBegin[i].instanceID);
+                        url.sprintf((const char*)kUrlKeyFormat, paints.mpBegin[i].groupID, paints.mpBegin[i].instanceID);
                         if (i != n - 1)
                             url.Append(L",");
                     }

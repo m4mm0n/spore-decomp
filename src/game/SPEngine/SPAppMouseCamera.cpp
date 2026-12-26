@@ -693,7 +693,7 @@ bool SP::cMouseCameraController_s007d_a2d0::ProcessInput(float x, float y, int m
             float dy = y - mAnchorY;
             dx *= scale;
             dy *= scale;
-            ApplyMotion(motion, dx * 0.01f, dy * 0.01f);
+            ApplyMotion(motion, dx * 0.0025f, dy * 0.0025f);
         }
 
         mPrevModIndex++;
