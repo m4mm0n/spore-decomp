@@ -29,6 +29,7 @@ using SP::cString;
 #include "EA/UTFWin/IWindow.h"
 #include "EA/UTFWin/IDrawable.h"
 #include "eastl/map.h"
+#include "eastl/wide_string.h"
 #include "eastl/vector.h"
 #include "SP/cStarManager.h"
 #include "EA/Variant.h"
@@ -20418,30 +20419,36 @@ void UI_s00df_a5c0::FUN_b470(int a)
     FUN_a370();
 }
 
-// @ 0x00dfb5b0
-void* __fastcall FUN_00dfb5b0(int state_obj)
-{
-  const wchar_t* names[12];
-  names[0]  = L"Neutral";
-  names[1]  = L"SelectingScenarioForPlay";
-  names[2]  = L"SelectingAvatarForPlay";
-  names[3]  = L"NamingAvatar";
-  names[4]  = L"SelectingPosse";
-  names[5]  = L"SelectingTerrainForEdit";
-  names[6]  = L"SelectingAvatarForEdit";
-  names[7]  = L"SelectingScenarioForEdit";
-  names[8]  = L"WaitingForAutoPollinate";
-  names[9]  = L"ReadyToLaunchScenarioForEdit";
-  names[10] = L"ReadyToLaunchScenarioForPlay";
-  names[11] = L"DoingModeSelectZoomIn";
+// The scenario mode's name for the status line: "Create Scenario (<state>)".  The class name is not recovered.
+struct cScenarioModeState {
+  char mPad00[0x20];
+  int mState;                       // +0x20
+  const wchar_t* GetStatusText();   // 0x00dfb5b0
+};
 
-  WString_s00df_b5b0 result;
-  result.begin = gEmptyString16;
-  result.end   = gEmptyString16;
-  result.cap   = (gEmptyString16 + 1);
-  const wchar_t* n = names[*(int*)(state_obj + 0x20)];
-  ((cWString*)&result)->RangeInitialize(n);
-  return &result;
+// @ 0x00dfb5b0
+const wchar_t* cScenarioModeState::GetStatusText()
+{
+  const wchar_t* const stateNames[] = {
+    L"Neutral",
+    L"SelectingScenarioForPlay",
+    L"SelectingAvatarForPlay",
+    L"NamingAvatar",
+    L"SelectingPosse",
+    L"SelectingTerrainForEdit",
+    L"SelectingAvatarForEdit",
+    L"SelectingScenarioForEdit",
+    L"WaitingForAutoPollinate",
+    L"ReadyToLaunchScenarioForEdit",
+    L"ReadyToLaunchScenarioForPlay",
+    L"DoingModeSelectZoomIn",
+  };
+  eastl::wide_string title;
+  eastl::wide_string state(stateNames[mState]);
+  title = L"Create Scenario";
+  static eastl::wide_string sStatusText;
+  sStatusText.sprintf(L"%s (%s)", title.c_str(), state.c_str());
+  return sStatusText.c_str();
 }
 
 // eastl::vector<T>::operator=, written once for the element types that use it. CALLS names each type's out-of-line parts.
