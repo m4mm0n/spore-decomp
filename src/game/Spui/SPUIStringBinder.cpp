@@ -86,6 +86,14 @@ struct CursorWindow {
   virtual void v29();
   virtual void SetCursor(uint32_t cursor);
 };
+// the window message a capture window receives
+struct DragMessage {
+  uint32_t pad00[2];
+  uint32_t type;        // +0x08
+  float x;              // +0x0c
+  union { float y; int key; };   // +0x10
+  int id;               // +0x14
+};
 struct DragDropCaptureWin {
   void** vtable;        // +0x00
   DragCallback a;       // +0x04
@@ -96,7 +104,9 @@ struct DragDropCaptureWin {
   CursorWindow* win;    // +0x38
   void* p;              // +0x3c
   void Transition(int ev, DragCallback* cb);
-  int OnEvent(int a, int b);   // 0x008042f0
+  bool OnEvent(void* window, const DragMessage* message);   // 0x008042f0
+  void Dispose(bool accepted);                              // 0x00803bd0
+  void Sub803e60();                                         // 0x00803e60
 };
 // ---- items of slice s00802a30 end
 
@@ -147,9 +157,9 @@ int cSPUIDebugConsole_DoMessage(void* self, void* msg, void* data)
 // ---- items of slice s00803710 end
 
 // @ 0x00803710
-int __cdecl FUN_00803710(int a, int b, DragDropCaptureWin* self)
+bool __cdecl FUN_00803710(int window, int message, DragDropCaptureWin* self)
 {
-    return self->OnEvent(a, b);
+    return self->OnEvent((void*)window, (const DragMessage*)message);
 }
 
 // @ 0x00803730
@@ -173,9 +183,9 @@ void DragDropCaptureWin::Transition(int ev, DragCallback* cb)
 {
   DragEvent e;
   e.type = ev;
-  e.p = p;
   e.z0 = 0;
   e.cursor = 0;
+  e.p = p;
   e.cb = &a;
   e.x = x;
   e.y = y;
@@ -210,6 +220,74 @@ void DragDropCaptureWin::Transition(int ev, DragCallback* cb)
         cb->fn(cb->ctx, &e);
       return;
   }
+}
+
+extern "C" void HelpWFun(void* x, void* y) throw(...);   // 0x00804ed0 the cursor position
+
+static __forceinline bool operator!=(const DragCallback& left, const DragCallback& right)
+{
+  return left.fn != right.fn || left.ctx != right.ctx;
+}
+
+// @ 0x008042f0
+bool DragDropCaptureWin::OnEvent(void* window, const DragMessage* message)
+{
+  bool handled = true;
+  bool moved = false;
+  bool done = false;
+  bool accepted = false;
+  switch (message->type) {
+    case 6:
+    case 8:
+      moved = true;
+      x = message->x;
+      y = message->y;
+      id = message->id;
+      break;
+    case 7:
+      done = true;
+      accepted = true;
+      x = message->x;
+      y = message->y;
+      id = message->id;
+      break;
+    case 1:
+      if (message->key == 0x1b) {
+        HelpWFun(&x, &y);
+        id = message->id;
+        done = true;
+        accepted = false;
+      }
+      break;
+    case 28:
+      done = true;
+      accepted = false;
+      break;
+    case 2:
+    case 5:
+    case 9:
+    case 10:
+    case 27:
+      break;
+    default:
+      handled = false;
+      break;
+  }
+
+  if (moved || done) {
+  Sub803e60();
+  if (done) {
+    Dispose(accepted);
+  } else if (moved) {
+    if (a != b && b.b10) {
+      Transition(0x7be2445, &b);
+      Transition(0x7be2446, &a);
+    } else {
+      Transition(0x7be2445, &a);
+    }
+  }
+  }
+  return handled;
 }
 
 // ---- items of slice s00803b70 begin (lifted vtable/binding helpers) ----
