@@ -2355,10 +2355,26 @@ void Sound2::SetPropertyInternalImpl(uint32_t key, float value, bool dummy)
         if (value != 0.0f) mPositionFlags |= 8;
         else               mPositionFlags &= ~8;
         break;
-    case 0x50c5d66:  mPosition.y = value; mPositionFlags |= 2; return;
+    // Index by zero to keep the flag update after the corresponding float store.
+    case 0x50c5d66: {
+        int zero = 0;
+        mPosition.y = value;
+        (&mPositionFlags)[zero] |= 2;
+        return;
+    }
     case 0x3593710:  mGain = value; break;
-    case 0x50c5d65:  mPosition.z = value; mPositionFlags |= 4; return;
-    case 0x50c5d67:  mPosition.x = value; mPositionFlags |= 1; return;
+    case 0x50c5d65: {
+        int zero = 0;
+        mPosition.z = value;
+        (&mPositionFlags)[zero] |= 4;
+        return;
+    }
+    case 0x50c5d67: {
+        int zero = 0;
+        mPosition.x = value;
+        (&mPositionFlags)[zero] |= 1;
+        return;
+    }
     case 0xf616b72:  mMaxDistance = value; break;
     case 0x25df0108: mMaxGainChange = value; return;
     case 0x222b8006: mbHardStop = (value != 0.0f); return;
@@ -2404,7 +2420,12 @@ void Sound2::SetPropertyInternalImpl(uint32_t key, float value, bool dummy)
         if (mPositionFlags & 8) return;
         break;
     }
-    case 0xb1f42539: mDuration = value; mFlags |= 0x400; return;
+    case 0xb1f42539: {
+        int zero = 0;
+        mDuration = value;
+        (&mFlags)[zero] |= 0x400;
+        return;
+    }
     case 0xb85523e5: {
         Pause(value != 0.0f, 4, 3.0f, true);
         return;
