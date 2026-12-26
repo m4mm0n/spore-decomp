@@ -8,3 +8,4 @@
 ../src/game/Spui/SPUIStringBinder.cpp  ?OnEvent@DragDropCaptureWin@@QAE_NPAXPBUDragMessage@@@Z  008042f0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/Spui/SPUIStringBinder.cpp  ?Dispose@DragDropCaptureWin@@QAEX_N@Z  00803bd0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/Spui/SPUIStringBinder.cpp  ?Sub8038d0@DragDropCaptureWin@@QAEXH@Z  008038d0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
+../src/game/Spui/SPUIStringBinder.cpp  ?Sub8040e0@DragDropCaptureWin@@QAE_NABUDragCallback@@PAX@Z  008040e0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
