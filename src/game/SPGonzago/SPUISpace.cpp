@@ -3060,10 +3060,12 @@ virtual void s28();
     virtual void v74(float a, float b);  // +0x74
 };
 struct TextZoomName {
-    TextZoomName();                           // 0x008345c0
     void Activate(uint v);                    // 0x00834a00
     void Deactivate(uint v);                  // 0x00834c60
     char mData[0x78];
+};
+struct TextZoomNameObject : TextZoomName {
+    TextZoomNameObject();                     // 0x008345c0
 };
 struct T5d20 {
     char pad0[0x618];
@@ -10718,7 +10720,7 @@ __declspec(noinline) void cSPUISpace_s0106_ea40::FUN_0106f3d0()
     for (int i = 0, count = mLayoutSet.Count(); i < count; ++i) {
         cSPUILayout_s0106_ea40* const layout = mLayoutSet.At(i);
         if (layout != 0) {
-            zoomNames.push_back(TextZoomPtr_s0106_f3d0((cTextZoomName*)new ("UI/cSPUITextZoom", 0, 0, 0, 0) TextZoomName()));
+            zoomNames.push_back(TextZoomPtr_s0106_f3d0((cTextZoomName*)new ("UI/cSPUITextZoom", 0, 0, 0, 0) TextZoomNameObject()));
             cUIWindow* const label = (cUIWindow*)layout->FindWindowByID(0x7edb1e8, 1);
             if (label != 0) {
                 label->SetId(0x7edb1e8 + i);
