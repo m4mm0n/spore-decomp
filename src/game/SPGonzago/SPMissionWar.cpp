@@ -104,6 +104,7 @@ extern "C" int __fastcall FUN_00bba790(char* self, int edx_unused);       // 0x0
 extern "C" int __fastcall FUN_00b21340(char*, int, int, int, int, int, int);   // 0x00b21340
 struct cRewardTierOwner;
 extern "C" cRewardTierOwner* __fastcall cEmpireGetHomePlanet(SP::cEmpire* self) throw(...);   // 0x00c31730
+extern "C" int __fastcall cEmpireGetWeaponryLevel(SP::cEmpire* self) throw(...);   // 0x00c317a0
 namespace WarMission {
 template <class T> struct List { T* mpBegin; T* mpEnd; int size() const { return mpEnd - mpBegin; } };
 typedef List<SP::cCityData*> CityList;
@@ -205,7 +206,7 @@ float WarMission::Mission::ScoreTargetPlanet(SP::cPlanetRecord* pPlanet, bool co
     const unsigned int nOwnerID = Base()->GetOwnerEmpire()->mPoliticalID;
     if (pRelationships->AreFriendly(pEmpire->mPoliticalID, nOwnerID))
         return 0.0f;
-    if (mKey78 == 0xb19b8de3 && pEmpire->GetWeaponryLevel() > 0)
+    if (mKey78 == 0xb19b8de3 && cEmpireGetWeaponryLevel(pEmpire) > 0)
         return 0.0f;
 
     int nColonies = 0;
