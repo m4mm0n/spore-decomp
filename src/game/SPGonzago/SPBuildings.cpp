@@ -3440,8 +3440,8 @@ struct CitySub_s00bcf530 {
     virtual void* GetA();                           // +0x2c
     virtual void* GetB();                           // +0x30
 };
-struct OwnerCity_s00bcf530 {
-    unsigned char mPad[0x120];                      // +0x000
+struct OwnerCity_s00bcf530 : RefObject_s00bcf530 {
+    unsigned char mPad[0x120 - 4];                  // +0x004
     CitySub_s00bcf530 mSub120;                      // +0x120
 };
 struct Spatial_s00bcf530 {
@@ -3486,9 +3486,9 @@ struct cBuilding_s00bcf530 {
     float mField158;                                // +0x158
     unsigned char mPad15c[0x90];                    // +0x15c .. +0x1eb
     void* mInventory1ec;                            // +0x1ec
-    void* mOwner1f0;                                // +0x1f0
+    EA::AutoRefCount<OwnerCity_s00bcf530> mOwner1f0; // +0x1f0
     unsigned char mPad1f4[0x150];                   // +0x1f4 .. +0x343
-    HitSphere_s00ca6630* mObject344;           // +0x344
+    EA::AutoRefCount<HitSphere_s00ca6630> mObject344; // +0x344
     void SetGameDataOwner2(void* owner) { ((::SP::cGameData_s00b1_81d0*)this)->SetOwner((::IRef*)owner); }   // 0x00b18550
     void FUN_00bcf530(void* owner);
 };
@@ -3496,57 +3496,28 @@ struct cBuilding_s00bcf530 {
 // @ 0x00bcf530
 void cBuilding_s00bcf530::FUN_00bcf530(void* owner)
 {
-    SetGameDataOwner2(owner);
-
-    RefObject_s00bcf530* oldOwner = (RefObject_s00bcf530*)mOwner1f0;
-    if (owner != oldOwner) {
-        if (owner != 0)
-            ((RefObject_s00bcf530*)owner)->AddRef();
-        mOwner1f0 = owner;
-        if (oldOwner != 0)
-            oldOwner->Release();
-    }
-
     OwnerCity_s00bcf530* city = (OwnerCity_s00bcf530*)owner;
+    SetGameDataOwner2(city);
+    mOwner1f0 = city;
     mSpatial34.SetA(city->mSub120.GetA());
     mSpatial34.SetB(city->mSub120.GetB());
 
-    NounMgr_s00bcf530* nounManager = (NounMgr_s00bcf530*)SP::NounManager();
-    GameNoun_s00bcf530* noun = (GameNoun_s00bcf530*)nounManager->CreateNoun(0x2e72cae);
-    HitSphere_s00ca6630* child = 0;
-    if (noun != 0)
-        child = (HitSphere_s00ca6630*)noun->CreateChild(0x2e71a5a);
+    GameNoun_s00bcf530* noun = ((NounMgr_s00bcf530*)SP::NounManager())->CreateNoun(0x2e72cae);
+    mObject344 = noun ? (HitSphere_s00ca6630*)noun->CreateChild(0x2e71a5a) : 0;
 
-    HitSphere_s00ca6630* oldChild = mObject344;
-    if (child != oldChild) {
-        if (child != 0)
-            child->AddRef();
-        mObject344 = child;
-        if (oldChild != 0)
-            oldChild->Release();
-    }
-
-    int effectId = mSpatial34.GetEffectId();
-    mObject344->SetEffectId(effectId, 100.0f);
+    mObject344->SetEffectId(mSpatial34.GetEffectId(), 100.0f);
     mObject344->SetRange(0.0f, 3.402823466e38f);
     mObject344->SetOwner(this);
 
+    EA::AutoRefCount<Property_s00bcf530> property;
     float value = mField158;
-    Property_s00bcf530* property = 0;
-    PropertyManager_s00bcf530* propertyManager = (port_00bcf530::PropertyManager_s00bcf530 *)SP::PropertyManager();
-    if (propertyManager->GetProperty(0xa4c2f6bd, 0, &property)) {
-        if (property != 0) {
-            EA::Variant* subProperty = 0;
-            if (property->GetValue(0x7d566743, &subProperty) &&
-                subProperty != 0 && subProperty->mTypeId == 0xd)
-                value = *subProperty->GetFloat();
-        }
+    if (((PropertyManager_s00bcf530*)SP::PropertyManager())->GetProperty(0xa4c2f6bd, 0, property.AsPPTypeParam())) {
+        EA::Variant* subProperty;
+        if (property && property->GetValue(0x7d566743, &subProperty) && subProperty->mTypeId == 0xd)
+            value = *subProperty->GetFloat();
         mField14c = value;
         mField158 = value;
     }
-
-    if (property != 0)
-        property->Release();
 }
 }  // namespace port_00bcf530
 // ---- items of slice s00bcece0 (SetOwnerCity1) end

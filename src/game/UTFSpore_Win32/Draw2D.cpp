@@ -1192,6 +1192,9 @@ struct Vertex2D_s0095_41d0 {
   float x, y;
   uint32_t c;
   float u, v;
+  void Assign(float x_, float y_, uint32_t c_, float u_, float v_) {
+    x = x_; y = y_; c = c_; u = u_; v = v_;
+  }
 };  // namespace Drawing
 }
 }
@@ -2304,38 +2307,6 @@ void Draw2D_s0095_3430::FillQuad(const Point2D* p0, const Point2D* p1, const Poi
 }
 }}  // namespace EA::UTFWin
 
-// @ 0x00953eb0
-namespace EA { namespace UTFWin {
-void Draw2D_s0095_3430::FillGradH(const Rect& r, uint32_t color0, uint32_t color1)
-{
-  if (!mpRenderable) mpRenderable = &mDefaultRenderable;
-
-  float l = r.m[0];
-  float t = r.m[1];
-  float rr = r.m[2];
-  float b = r.m[3];
-  if (mbClip) {
-    if (l < mClipRect.m[0]) l = mClipRect.m[0];
-    if (t < mClipRect.m[1]) t = mClipRect.m[1];
-    if (mClipRect.m[2] < rr) rr = mClipRect.m[2];
-    if (mClipRect.m[3] < b) b = mClipRect.m[3];
-    if (l >= rr) return;
-    if (t >= b) return;
-  }
-
-  const uint32_t c0 = ModulateARGB32(mColor, color0);
-  const uint32_t c1 = ModulateARGB32(mColor, color1);
-
-  const int primType = 2;
-  mpRenderable->BeginPartInline(primType, 0);
-  AddVertexInline(mpRenderable, l, t, c0);
-  AddVertexInline(mpRenderable, rr, t, c1);
-  AddVertexInline(mpRenderable, rr, b, c1);
-  AddVertexInline(mpRenderable, l, b, c0);
-  mpRenderable->EndPart(4);
-}
-}}  // namespace EA::UTFWin
-
 namespace EA { namespace UTFWin {
 template <typename Vec, typename Elem>
 static __forceinline void PushBack20(Vec& vec, const Elem& value)
@@ -2359,6 +2330,53 @@ static __forceinline void BeginPartChecked(Builder* builder, int primType, Img* 
   part.mpImage = pImage;
   part.mPrimType = primType;
   part.mCount = 0;
+}
+
+template <typename Builder, typename Part>
+static __forceinline void BeginPartChecked(Builder* builder, int primType, Part* = 0)
+{
+  if (!builder->mParts.empty()) {
+    Part& part = builder->mParts.back();
+    if (part.mPrimType == primType && !part.mpImage) return;
+  }
+  builder->mParts.push_back();
+  Part& part = builder->mParts.back();
+  part.mpImage = 0;
+  part.mPrimType = primType;
+  part.mCount = 0;
+}
+}}  // namespace EA::UTFWin
+
+// @ 0x00953eb0
+namespace EA { namespace UTFWin {
+void Draw2D_s0095_3430::FillGradH(const Rect& r, uint32_t color0, uint32_t color1)
+{
+  if (!mpRenderable) mpRenderable = &mDefaultRenderable;
+
+  float left = r.m[0];
+  float top = r.m[1];
+  float right = r.m[2];
+  float bottom = r.m[3];
+
+  if (mbClip) {
+    if (mClipRect.m[0] > left) left = mClipRect.m[0];
+    if (mClipRect.m[1] > top) top = mClipRect.m[1];
+    if (right > mClipRect.m[2]) right = mClipRect.m[2];
+    if (bottom > mClipRect.m[3]) bottom = mClipRect.m[3];
+    if (left >= right) return;
+    if (top >= bottom) return;
+  }
+
+  color0 = ModulateARGB32(mColor, color0);
+  color1 = ModulateARGB32(mColor, color1);
+
+  BeginPartChecked(mpRenderable, 2, mpRenderable->mParts.mpBegin);
+  Vertex2D v;
+  v.x = left;  v.y = top;    v.c = color0; v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  v.x = right; v.y = top;    v.c = color1; v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  v.x = right; v.y = bottom; v.c = color1; v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  v.x = left;  v.y = bottom; v.c = color0; v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  mpRenderable->EndPart(4);
 }
 }}  // namespace EA::UTFWin
 
@@ -2401,30 +2419,32 @@ void Draw2D_s0095_41d0::FillTriGrad(const Point2D_s0095_41d0& p0, uint32_t color
 {
   if (!mpRenderable) mpRenderable = &mDefaultRenderable;
 
+  typedef Drawing::Vertex2D_s0095_41d0 Vertex;
   if (mbClip && !(mClipRect.Contains(p0) && mClipRect.Contains(p1) && mClipRect.Contains(p2))) {
-    Drawing::Vertex2D_s0095_41d0 in[3];
-    in[0].x = p0.x; in[0].y = p0.y; in[0].c = ModulateARGB32(mColor, color0); in[0].u = 0.0f; in[0].v = 0.0f;
-    in[1].x = p1.x; in[1].y = p1.y; in[1].c = ModulateARGB32(mColor, color1); in[1].u = 0.0f; in[1].v = 0.0f;
-    in[2].x = p2.x; in[2].y = p2.y; in[2].c = ModulateARGB32(mColor, color2); in[2].u = 0.0f; in[2].v = 0.0f;
+    Vertex in[3];
+    in[0].Assign(p0.x, p0.y, ModulateARGB32(mColor, color0), 0.0f, 0.0f);
+    in[1].Assign(p1.x, p1.y, ModulateARGB32(mColor, color1), 0.0f, 0.0f);
+    in[2].Assign(p2.x, p2.y, ModulateARGB32(mColor, color2), 0.0f, 0.0f);
 
-    Drawing::Vertex2D_s0095_41d0 out[8];
+    Vertex out[8];
     const uint32_t n = SetupGrad((const float *)&mClipRect, (const float *)in, 3, (float *)out, 8);
     if (n == 0) return;
 
     mpRenderable->BeginPart(1, 0);
     for (uint32_t i = 2; i < n; ++i) {
-      mpRenderable->mVerts.push_back(out[0]);
-      mpRenderable->mVerts.push_back(out[i - 1]);
-      mpRenderable->mVerts.push_back(out[i]);
+      PushBack20(mpRenderable->mVerts, out[0]);
+      PushBack20(mpRenderable->mVerts, out[i - 1]);
+      PushBack20(mpRenderable->mVerts, out[i]);
     }
     mpRenderable->EndPart(n * 3 - 6);
     return;
   }
 
-  mpRenderable->BeginPartInline(1, 0);
-  AddVert(p0, ModulateARGB32(mColor, color0));
-  AddVert(p1, ModulateARGB32(mColor, color1));
-  AddVert(p2, ModulateARGB32(mColor, color2));
+  BeginPartChecked(mpRenderable, 1, mpRenderable->mParts.mpBegin);
+  Vertex v;
+  v.x = p0.x; v.y = p0.y; v.c = ModulateARGB32(mColor, color0); v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  v.x = p1.x; v.y = p1.y; v.c = ModulateARGB32(mColor, color1); v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
+  v.x = p2.x; v.y = p2.y; v.c = ModulateARGB32(mColor, color2); v.u = 0.0f; v.v = 0.0f; PushBack20(mpRenderable->mVerts, v);
   mpRenderable->EndPart(3);
 }
 }}  // namespace EA::UTFWin
