@@ -4411,7 +4411,7 @@ struct MapStrategy {
     {
         typedef void (::TribeStrategy_s00cc_8ed0::*Defined)(::IWinText*, Vector3f, int32_t, int8_t);
         typedef void (::TribeStrategy_s00cc_8ed0::*ByPlace)(const void* id, MapPlace position, int fruit, int show);
-        const Defined set = &::TribeStrategy_s00cc_8ed0::FUN_00cc9740;
+        const Defined set = &::TribeStrategy_s00cc_8ed0::SetResourceIcon;
         (((::TribeStrategy_s00cc_8ed0*)this)->*(ByPlace)set)(id, position, fruit, show);
     }
 };
