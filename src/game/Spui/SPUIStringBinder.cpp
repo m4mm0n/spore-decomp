@@ -282,6 +282,51 @@ struct DragCallbackHolder_s00803bd0 {
       : mpField0(other.mpField0), mRef((RefCounted_s00803bd0*)other.mpRef), mFunction(other.fn), mContext(other.ctx), mFlag10(other.b10), mActive(other.active) {}
 };
 
+static __forceinline bool operator!=(const DragCallback& left, const DragCallback& right)
+{
+  return left.fn != right.fn || left.ctx != right.ctx;
+}
+
+// @ 0x008038d0
+void DragDropCaptureWin::Sub8038d0(int event)
+{
+  if (!(a != b)) {
+    Transition(event, &a);
+    if (event == 0x7be2447)
+      Transition(0x7be2446, &a);
+  } else if (event == 0x7be2447) {
+    Transition(event, &b);
+    Transition(0x7be2446, &b);
+    Transition(0x7be2446, &a);
+  } else if (b.b10) {
+    switch (event) {
+      case 0x7be2444:
+        Transition(event, &b);
+        Transition(0x7be2446, &a);
+        break;
+      case 0x7be2445:
+        Transition(event, &b);
+        Transition(0x7be2446, &a);
+        break;
+      case 0x7be2446:
+        Transition(event, &b);
+        Transition(0x7be2444, &a);
+        break;
+    }
+  } else {
+    switch (event) {
+      case 0x7be2444:
+      case 0x7be2446:
+        Transition(event, &a);
+        Transition(event, &b);
+        break;
+      case 0x7be2445:
+        Transition(event, &a);
+        break;
+    }
+  }
+}
+
 // @ 0x00803bd0
 void DragDropCaptureWin::Dispose(bool accepted)
 {
@@ -329,11 +374,6 @@ void DragDropCaptureWin::Dispose(bool accepted)
 }
 
 extern "C" void HelpWFun(void* x, void* y) throw(...);   // 0x00804ed0 the cursor position
-
-static __forceinline bool operator!=(const DragCallback& left, const DragCallback& right)
-{
-  return left.fn != right.fn || left.ctx != right.ctx;
-}
 
 // @ 0x008042f0
 bool DragDropCaptureWin::OnEvent(void* window, const DragMessage* message)
