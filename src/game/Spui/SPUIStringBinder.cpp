@@ -36,9 +36,46 @@ struct C_803020 {
 };
 struct DragEvent;
 typedef void (*DragCallbackFn)(void*, DragEvent*);
+struct DragRefCounted {
+  virtual int AddRef();
+  virtual int Release();
+};
+void __cdecl f_803730(void* a, void* b);
+void __cdecl f_803750(void* a, void* b);
 struct DragCallback {
+  DragCallback() : mpField0(0), mpRef(0), fn(0), ctx(0), b10(true), active(false) {}
+  ~DragCallback() { if (mpRef) mpRef->Release(); }
+  static __forceinline void AssignRef(DragRefCounted*& ref, DragRefCounted* pNew) {
+    DragRefCounted* const pOld = ref;
+    if (pNew != pOld) {
+      if (pNew)
+        pNew->AddRef();
+      ref = pNew;
+      if (pOld)
+        pOld->Release();
+    }
+  }
+  DragCallback& operator=(const DragCallback& other);   // 0x00803b70
+  __forceinline bool operator==(const DragCallback& other) const { return fn == other.fn && ctx == other.ctx; }
+  __forceinline bool operator!=(const DragCallback& other) const { return !(*this == other); }
+  // Resolves the function to call from the object the callback was given; false if there is none.
+  __forceinline bool Resolve() {
+    if (fn)
+      return true;
+    if (mpRef) {
+      ctx = mpRef;
+      fn = (DragCallbackFn)f_803750;
+      return true;
+    }
+    if (mpField0) {
+      ctx = mpField0;
+      fn = (DragCallbackFn)f_803730;
+      return true;
+    }
+    return false;
+  }
   void* mpField0;       // +0x00
-  void* mpRef;          // +0x04
+  DragRefCounted* mpRef; // +0x04
   DragCallbackFn fn;    // +0x08
   void* ctx;            // +0x0c
   bool b10;             // +0x10
@@ -51,7 +88,10 @@ struct DragEvent {
   float y;              // +0x08
   int id;               // +0x0c
   DragCallback* cb;     // +0x10
-  uint32_t z0;          // +0x14
+  union {
+    uint32_t z0;        // +0x14
+    DragCallback* pTarget; // the drop target a 0x7be2442 message fills in
+  };
   uint32_t cursor;      // +0x18
   void* p;              // +0x1c
 };
@@ -87,6 +127,7 @@ struct CursorWindow {
   virtual void v28();
   virtual void v29();
   virtual void SetCursor(uint32_t cursor);
+  virtual void SetFlag(uint32_t flag, bool value);
 };
 // the window message a capture window receives
 struct DragMessage {
@@ -110,7 +151,22 @@ struct DragDropCaptureWin {
   void Dispose(bool accepted);                              // 0x00803bd0
   bool Sub8040e0(const DragCallback& callback, void* object);   // 0x008040e0
   void Sub8038d0(int event);                                // 0x008038d0
-  void Sub803e60();                                         // 0x00803e60
+  void UpdateTarget();         // 0x00803e60
+  __forceinline void Leave(DragCallback* cb) {
+    DragEvent e;
+    e.type = 0x7be2446;
+    e.z0 = 0;
+    e.cursor = 0;
+    e.p = p;
+    e.cb = &a;
+    e.x = x;
+    e.y = y;
+    e.id = id;
+    if (cb->active) {
+      cb->fn(cb->ctx, &e);
+      cb->active = false;
+    }
+  }
 };
 // ---- items of slice s00802a30 end
 
@@ -273,8 +329,6 @@ struct UIWindowInterface;
 namespace EA { namespace Messaging { class Server; Server* GetServer(); } }   // 0x00883860
 extern "C" void RemoveWindowCallback(UIWindowInterface* window, int callback) throw(...);     // 0x00807590
 void UpdateMouseFocus(int force);                                   // 0x00804f50
-extern "C" int __fastcall FUN_00803b70(char* self, int edx_unused, int a4);
-typedef DragCallback& (__thiscall *AssignCallback_fn)(DragCallback* self, const DragCallback* other);   // how 0x00803b70 is called
 
 // a counted reference held while the callback runs
 template <class T> struct Ref_s00803bd0 {
@@ -282,9 +336,6 @@ template <class T> struct Ref_s00803bd0 {
   Ref_s00803bd0(T* p) : mp(p) { if (mp) mp->AddRef(); }
   ~Ref_s00803bd0() { if (mp) mp->Release(); }
   __forceinline void Reset() { T* const old = mp; if (old) { mp = 0; old->Release(); } }
-};
-struct DragCallbackValue_s00803bd0 : DragCallback {
-  __forceinline DragCallbackValue_s00803bd0() { mpField0 = 0; mpRef = 0; fn = 0; ctx = 0; b10 = true; active = false; }
 };
 struct DragCallbackHolder_s00803bd0 {
   void* mpField0;
@@ -296,11 +347,6 @@ struct DragCallbackHolder_s00803bd0 {
   __forceinline DragCallbackHolder_s00803bd0(const DragCallback& other)
       : mpField0(other.mpField0), mRef((RefCounted_s00803bd0*)other.mpRef), mFunction(other.fn), mContext(other.ctx), mFlag10(other.b10), mActive(other.active) {}
 };
-
-static __forceinline bool operator!=(const DragCallback& left, const DragCallback& right)
-{
-  return left.fn != right.fn || left.ctx != right.ctx;
-}
 
 // @ 0x008038d0
 void DragDropCaptureWin::Sub8038d0(int event)
@@ -381,8 +427,8 @@ void DragDropCaptureWin::Dispose(bool accepted)
     e.p = object.mp;
     e.cb = &a;
     ((Ref_s00803bd0<RefCounted_s00803bd0>&)p).Reset();
-    ((AssignCallback_fn)&FUN_00803b70)(&a, &DragCallbackValue_s00803bd0());
-    ((AssignCallback_fn)&FUN_00803b70)(&b, &DragCallbackValue_s00803bd0());
+    a = DragCallback();
+    b = DragCallback();
     callback.mFunction(callback.mContext, &e);
     ((MessageServer_s00803bd0*)EA::Messaging::GetServer())->Send(e.type, &e, 0);
   }
@@ -436,7 +482,7 @@ bool DragDropCaptureWin::OnEvent(void* window, const DragMessage* message)
   }
 
   if (moved || done) {
-  Sub803e60();
+  UpdateTarget();
   if (done) {
     Dispose(accepted);
   } else if (moved) {
@@ -477,7 +523,7 @@ bool DragDropCaptureWin::Sub8040e0(const DragCallback& callback, void* object)
     return false;
 
   DragCallback& current = a;
-  ((AssignCallback_fn)&FUN_00803b70)(&current, &callback);
+  current = callback;
   if (!current.Setup())
     return false;
   (CountedSlot_s008040e0&)p = (EA::UTFWinControls::IWinText*)object;
@@ -515,57 +561,68 @@ bool DragDropCaptureWin::Sub8040e0(const DragCallback& callback, void* object)
   manager->SetFocus(0, window);
   id = 0;
   HelpWFun(&x, &y);
-  ((AssignCallback_fn)&FUN_00803b70)(&b, &a);
+  b = a;
   Sub8038d0(0x7be2444);
   return false;
 }
 
-// ---- items of slice s00803b70 begin (lifted vtable/binding helpers) ----
-struct il2c_vc0 { virtual int s0(); };
-struct il2c_vc1 { virtual void s0(); virtual int s1(); };
-template<class HsT> __forceinline HsT& hs_bind(HsT& x) { HsT& r = x; return r; }
-// ---- items of slice s00803b70 end
-
 // @ 0x00803b70
-extern "C" int __fastcall FUN_00803b70(char* self, int edx_unused, int a4)
+DragCallback& DragCallback::operator=(const DragCallback& other)
 {
-    int t1002;
-    int t1003;
-    int t1006;
-    int t1007;
-    int t1009;
-    int t1012;
-    int t1017;
-    int t1020;
-    int t1021;
-    unsigned char t1022;
-    unsigned char t1023;
-    int t1025;
-    t1002 = (int)((int)(a4));
-    t1003 = (int)(*(int*)((char*)(t1002)));
-    t1006 = (int)((int)(self));
-    *(int*)((char*)(hs_bind(t1006))) = (int)(t1003);
-    t1007 = (int)(*(int*)((char*)(t1006) + 4));
-    t1009 = (int)(*(int*)((char*)(t1002) + 4));
-    if (t1009 != t1007) {
-        if (t1009 != (int)0) {
-            t1012 = (int)(t1009);
-            t1003 = (int)((il2c_vc0*)(t1012))->s0();
-        }
-        *(int*)((char*)(t1006) + 4) = (int)(t1009);
-        if (t1007 != (int)0) {
-            t1017 = (int)(t1007);
-            t1003 = (int)((il2c_vc1*)(t1017))->s1();
-        }
+  mpField0 = other.mpField0;
+  AssignRef(mpRef, other.mpRef);
+  fn = other.fn;
+  ctx = other.ctx;
+  b10 = other.b10;
+  active = other.active;
+  return *this;
+}
+
+namespace EA { namespace Messaging {
+class Server;
+Server* GetServer();   // 0x00883860
+}}
+
+// @ 0x00803e60
+void DragDropCaptureWin::UpdateTarget()
+{
+  DragCallback target;
+  DragEvent e;
+  e.type = 0x7be2442;
+  e.z0 = 0;
+  e.cursor = 0;
+  e.p = p;
+  e.cb = &a;
+  e.x = x;
+  e.id = id;
+  e.y = y;
+  e.pTarget = &target;
+  void* const mgr = GetManager_00957f30();
+  if (mgr) {
+    win->SetFlag(0x10, true);
+    void* const hit = ((void* (__thiscall*)(void*, float*))VFN(mgr, 0x44))(mgr, &x);
+    win->SetFlag(0x10, false);
+    if (hit)
+      f_803750(hit, &e);
+  }
+  if (!target.Resolve()) {
+    void* const server = EA::Messaging::GetServer();
+    ((void (__thiscall*)(void*, uint32_t, void*, int))VFN(server, 0x14))(server, 0x7be2442, &e, 0);
+  }
+  if (!target.Resolve())
+    target = a;
+  if (b != target) {
+    if (b != a)
+      Leave(&b);
+    b = target;
+    if (a == b) {
+      Transition(0x7be2444, &a);
+    } else if (b.b10) {
+      Transition(0x7be2444, &b);
+      Leave(&a);
+    } else {
+      Transition(0x7be2444, &a);
+      Transition(0x7be2444, &b);
     }
-    t1020 = (int)(*(int*)((char*)(t1002) + 8));
-    *(int*)((char*)(t1006) + 8) = (int)(t1020);
-    t1021 = (int)(*(int*)((char*)(t1002) + 12));
-    *(int*)((char*)(t1006) + 12) = (int)(t1021);
-    t1022 = (unsigned char)(*(unsigned char*)((char*)(t1002) + 16));
-    *(unsigned char*)((char*)(t1006) + 16) = (unsigned char)(t1022);
-    t1023 = (unsigned char)(*(unsigned char*)((char*)(t1002) + 17));
-    *(unsigned char*)((char*)(t1006) + 17) = (unsigned char)(t1023);
-    t1025 = (int)(t1006);
-    return (int)(t1025);
+  }
 }
