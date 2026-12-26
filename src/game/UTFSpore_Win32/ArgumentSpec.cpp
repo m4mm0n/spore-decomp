@@ -1610,26 +1610,22 @@ tArgError cArgumentSpec::ParseOptionArgs(const ArgInfoVec& args, const char**& c
 // @ 0x0083b6d0
 tArgError cArgumentSpec::ParseOption(const char**& curArg, const char** endArg, cIParser* parser)
 {
-    const char* name = *curArg + 1;
+    const char* const name = *curArg + 1;   // without its dash
     ++curArg;
-    if (mRespectHelp) {
-        if (_stricmp(name, "help") == 0 || _stricmp(name, "h") == 0)
-            return EA::ArgScript::kArgHelpRequested;
-    }
-    int count = (int)(mOptions.mpEnd - mOptions.mpBegin);
-    for (int i = 0; i < count; ++i) {
-        if (_stricmp(mOptions.mpBegin[i].mName.mpBegin, name) == 0) {
-            int flag = mOptions.mpBegin[i].mFlagToSet;
-            if (flag >= 0)
-                mFlags |= 1 << flag;
-            tArgError r = ParseOptionArgs(mOptions.mpBegin[i].mArguments, curArg, endArg, parser);
-            if (r != EA::ArgScript::kArgNoError) {
-                mErrorString.append(" in -", " in -" + 5);
-                const char* q = name;
-                while (*q) ++q;
-                mErrorString.append(name, q);
+    if (mRespectHelp && (_stricmp(name, "help") == 0 || _stricmp(name, "h") == 0))
+        return EA::ArgScript::kArgHelpRequested;
+
+    for (unsigned int i = 0; i < (unsigned int)(mOptions.mpEnd - mOptions.mpBegin); ++i) {
+        if (_stricmp(mOptions.mpBegin[i].mName.c_str(), name) == 0) {
+            cOptionsSpec& option = mOptions.mpBegin[i];
+            if (option.mFlagToSet >= 0)
+                mFlags |= 1 << option.mFlagToSet;
+            const tArgError error = ParseOptionArgs(option.mArguments, curArg, endArg, parser);
+            if (error != EA::ArgScript::kArgNoError) {
+                mErrorString.append(" in -", " in -" + strlen(" in -"));
+                mErrorString.append(name, name + strlen(name));
             }
-            return r;
+            return error;
         }
     }
     Sprintf(&mErrorString, "Unknown option '%s'", name);

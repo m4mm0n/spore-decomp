@@ -1,0 +1,5 @@
+# 0x00f6b9a0: c2's choices that make cl 15.00 build retail's bytes from SPTerrainEditor.cpp (tools/c2force/c2force.py)
+# c2force-format 1
+reg ?DrawLayer@cTerrainEditor_s00f6_9a30@@UAEXHHHI@Z i ebx
+reg ?DrawLayer@cTerrainEditor_s00f6_9a30@@UAEXHHHI@Z maxQuads ebp
+spill ?DrawLayer@cTerrainEditor_s00f6_9a30@@UAEXHHHI@Z this#2

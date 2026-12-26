@@ -208,5 +208,4 @@ void CreatedInterpolatedVectorList(V from, V to, PointVector<V>& out)
 // @ 0x00d0d0e0  FUN_00d0d0e0 - eastl RBTree multi-insert_impl (RBTreeIncrement
 // @ 0x00d0d200  Simulator::cCommunityEditor::cCommunityEditor - 842-byte ctor;
 // @ 0x00d0d570  FUN_00d0d570 - drop the manipulated noun, retarget the editor to
-// @ 0x00d0d880  FUN_00d0d880 (PDB candidate cCommunityEditor::UpdateBuildingLinkEffect,
 // @ 0x00d0db30  FUN_00d0db30 (649 bytes) - many virtual queries over the

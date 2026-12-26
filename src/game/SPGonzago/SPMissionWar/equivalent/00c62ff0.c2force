@@ -1,0 +1,4 @@
+# 0x00c62ff0: c2's choices that make cl 15.00 build retail's bytes from SPMissionWar.cpp (tools/c2force/c2force.py)
+# c2force-format 1
+scratch ?ScoreTargetPlanet@Mission@WarMission@@QAEMPAVcPlanetRecord@SP@@PB_N@Z t251 eax
+scratch ?ScoreTargetPlanet@Mission@WarMission@@QAEMPAVcPlanetRecord@SP@@PB_N@Z t239 eax

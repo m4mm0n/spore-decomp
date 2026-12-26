@@ -204,3 +204,4 @@
 ../src/game/SPGonzago/SPPlanet.cpp  ??$median@PAUcPositionedObject@@UcNearestObjectFirst@@@eastl@@YAABQAUcPositionedObject@@ABQAU1@00UcNearestObjectFirst@@@Z  00b00cd0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/SPGonzago/SPPlanet.cpp  ??$median@PAUcNode@@UcNearestNodeFirst@@@eastl@@YAABQAUcNode@@ABQAU1@00UcNearestNodeFirst@@@Z  00b00f50  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/SPGonzago/SPPlanet.cpp  ??$median@PAUcSortPoint@@UcNearestPointFirst@@@eastl@@YAABQAUcSortPoint@@ABQAU1@00UcNearestPointFirst@@@Z  00b011f0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
+../src/game/SPGonzago/SPPlanet.cpp  ?FUN_00c711e0@VPlanet@@QAEXH@Z  00c711e0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
