@@ -4041,13 +4041,22 @@ namespace Gr {
 struct WindowStub    { bool  Initialize();                                             // 0xb1fbf0
                      };
 }
-namespace Gr {
-struct WStrStub      { void* WStr_Ctor(const wchar_t* s, void** alloc);                // 0x41df50
-                     };
-}
-namespace Gr {
-struct TextValueStub { void* TextValue_ctor(const wchar_t* s, void* font, void** alloc);  // 0x93d6f0
-                     };
+struct WStr {  // defined in SPGonzago/SPCinematicManager.cpp
+    wchar_t* mBegin;
+    wchar_t* mEnd;
+    wchar_t* mCap;
+    int      mAllocator;
+    WStr(const wchar_t* s, int unused);   // 0x0041df50
+};
+namespace eastl {
+class allocator_s0093_e5f0;
+struct wstring {  // defined in UTFSpore_Win32/_at_00930000.cpp
+    wchar_t* mpBegin;
+    wchar_t* mpEnd;
+    wchar_t* mpCapacity;
+    char     mAllocator;
+    wstring(const wchar_t* p, unsigned int n, const allocator_s0093_e5f0& a);   // 0x0093d6f0
+};
 }
 namespace Gr {
 struct WinGrid_s0097_bfb0 {
@@ -4107,7 +4116,7 @@ struct WinGridIface_s0097_bfb0 {
     bool  DeleteColumns(int start, int count, int dir);
     bool  DeleteRows(int start, int count, int dir);
     bool  MakeCellVisible(int col, int row);
-    bool  SetCellTextValue(int col, int row, const wchar_t* text, void* font, int dir, bool flag);
+    bool  SetCellTextValue(int col, int row, const wchar_t* text, unsigned int length, int dir, bool onlyCheck);
     bool  SetCellImage(int col, int row, void* image, int dir);
 };
 }
@@ -10261,90 +10270,72 @@ bool WinGridIface_s0097_bfb0::MakeCellVisible(int col, int row)
 
 // @ 0x0097cae0
 namespace Gr {
-bool WinGridIface_s0097_bfb0::SetCellTextValue(int col, int row, const wchar_t* text, void* font, int dir, bool flag)
+bool WinGridIface_s0097_bfb0::SetCellTextValue(int col, int row, const wchar_t* text, unsigned int length, int dir, bool onlyCheck)
 {
-    int local = 0;
-    bool ok;
-    if (col == 0x7fffffff || row == 0x7fffffff)
-        ok = false;
-    else
-        ok = ((bool(__thiscall*)(void*, int, int, int*))GVT(this, 0x1b0 / 4))(this, col, row, &local);
-
+    ::EA::UTFWinControls::IWinGrid* const grid = (::EA::UTFWinControls::IWinGrid*)this;
+    ::EA::UTFWin::IWindow* window = 0;
+    const bool hasWindow = col != ::EA::UTFWinControls::IWinGrid::kColumnLastUsed && row != ::EA::UTFWinControls::IWinGrid::kRowLastUsed && grid->GetCellWindow(col, row, window);
     if (dir == 0)
         dir = 1;
-    if (flag)
-        return true;
-    if (ok && local != 0)
-        ((void(__thiscall*)(void*, int, int))GVT(this, 0x164 / 4))(this, col, row);
-
-    if (col == 0x7fffffff) {
-        bool bColResolved = false;
-        if (row == 0x7fffffff) {
-            col = mCells.GetMaxUsedColAndRow(&local);
-            if (col == (int)0x80000000) {
-                col = 0;
-                bColResolved = true;
-            } else if (col != 0x7fffffff) {
-                bColResolved = true;
+    if (!onlyCheck) {
+        if (hasWindow && window)
+            grid->ClearCell(col, row);
+        if (col == ::EA::UTFWinControls::IWinGrid::kColumnLastUsed) {
+            if (row == ::EA::UTFWinControls::IWinGrid::kRowLastUsed) {
+                int lastRow;
+                col = mCells.GetMaxUsedColAndRow(&lastRow);
+                if (col == (int)0x80000000)
+                    col = 0;
+            }
+            if (col == ::EA::UTFWinControls::IWinGrid::kColumnLastUsed) {
+                int first, last;
+                if (!mCells.GetMinMaxUsedColForRow(row, &first, &last))
+                    col = 0;
+                else
+                    col = last + 1;
             }
         }
-        if (!bColResolved) {
-            int mn = 0, mx = 0;
-            if (mCells.GetMinMaxUsedColForRow(row, &mn, &mx))
-                col = mx + 1;
+        if (row == ::EA::UTFWinControls::IWinGrid::kRowLastUsed) {
+            int first, last;
+            if (!mCells.GetMinMaxUsedRowForCol(col, &first, &last))
+                row = 0;
             else
-                col = 0;
+                row = last + 1;
         }
-    }
-
-    if (row == 0x7fffffff) {
-        int mn = 0, mx = 0;
-        if (mCells.GetMinMaxUsedRowForCol(col, &mn, &mx))
-            row = mx + 1;
-        else
-            row = 0;
-    }
-
-    if (!((bool(__thiscall*)(void*, int, int))GVT(this, 0xd4 / 4))(this, col, row)) {
-        ((void(__thiscall*)(void*, int, int))GVT(this, 0x164 / 4))(this, col, row);
-        return true;
-    }
-
-    if (text == 0) {
-        ((void(__thiscall*)(void*, int, int))GVT(this, 0x164 / 4))(this, col, row);
-        mLastCellCol = col;
-        mLastCellRow = row;
-        return true;
-    }
-
-    void* textObj = EAAllocate(0x10, "UTFWin/Grid", 0, 0, 0, 0);
-    void* alloc;
-    if (font != 0) {
-        if (textObj != 0)
-            textObj = ((TextValueStub*)textObj)->TextValue_ctor(text, font, &alloc);
-    } else {
-        if (textObj != 0)
-            textObj = ((WStrStub*)textObj)->WStr_Ctor(text, &alloc);
-    }
-
-    if (textObj != 0) {
-        CellData_s0097_bfb0* cd = (CellData_s0097_bfb0*)operator new[](0x1c, "UTFWin/Grid", 0, 0, 0, 0);
-        if (cd != 0) {
-            cd->mType = 2;
-            cd->mCol = col;
-            cd->mRow = row;
-            cd->mpWindow = textObj;
-            cd->mpText = 0;
-            cd->pad14 = 0;
-            cd->pad18 = 0;
-            Base_s0097_bfb0(this)->MakeRoom(col, row, 1, dir);
-            mCells.InsertCell(col, row, (void**)&cd, 0);
+        if (grid->IsCellWithinBounds(col, row)) {
+            if (text) {
+                void* value;
+                if (length) {
+                    char allocator;   // an empty class in retail
+                    value = NEW_G(::eastl::wstring)(text, length, (const ::eastl::allocator_s0093_e5f0&)allocator);
+                } else {
+                    char allocator;   // an empty class in retail
+                    value = NEW_G(::WStr)(text, (int)&allocator);
+                }
+                if (value) {
+                    ::CellData* cell;
+                    ::CellData* const newCell = NEW_G(::CellData)();
+                    if (newCell) {
+                        newCell->nCellType = ::EA::UTFWinControls::IWinGrid::kCellTypeText;
+                        newCell->nColumn = col;
+                        newCell->nRow = row;
+                        cell = newCell;
+                        newCell->pCellData = value;
+                        Base_s0097_bfb0(this)->MakeRoom(col, row, 1, dir);
+                        ((::CellsMatrix_s0097_6f90*)&mCells)->InsertCell(col, row, &cell, 0);
+                    }
+                }
+                mbDirty = true;
+                ((::EA::UTFWin::IWindow*)((char*)this - 0x208))->SetFlag(8, true);
+            } else {
+                grid->ClearCell(col, row);
+            }
+            mLastCellCol = col;
+            mLastCellRow = row;
+            return true;
         }
+        grid->ClearCell(col, row);
     }
-
-    MarkDirtyIface(this);
-    mLastCellCol = col;
-    mLastCellRow = row;
     return true;
 }
 }  // namespace Gr

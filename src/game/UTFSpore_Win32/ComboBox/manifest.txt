@@ -31,3 +31,4 @@
 ../src/game/UTFSpore_Win32/ComboBox.cpp  ??0WinComboBox@@QAE@XZ  00969450  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/UTFSpore_Win32/ComboBox.cpp  ?OnMouseUp@WinComboBox@@QAE_NMMIE@Z  00967bc0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
 ../src/game/UTFSpore_Win32/ComboBox.cpp  ?FindValue@WinComboBox@@QAEIPB_W@Z  00969360  /O2 /MD /Gy /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
+../src/game/UTFSpore_Win32/ComboBox.cpp  ?TransformRect@@YA?AV?$RectT@M@EA@@PAVIWindow@UTFWin@2@0ABV12@@Z  009680f0  /O2 /MD /Gy /TP /arch:SSE /fp:fast /Isrc/game/include
