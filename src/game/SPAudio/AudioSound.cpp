@@ -2427,7 +2427,7 @@ void Sound2::SetPropertyInternalImpl(uint32_t key, float value, bool dummy)
         return;
     }
     case 0xb85523e5: {
-        Pause(value != 0.0f, 4, 3.0f, true);
+        Pause(value != 0.0f, 4, -1.0f, true);
         return;
     }
     case 0xbaf7f4f9: mPolyphonyCap = (uint32_t)value; return;
