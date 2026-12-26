@@ -65,3 +65,5 @@
 ../src/game/SPEngine/SPGraphicsThumbnailManager.cpp  ?StartJob@ThumbnailTargetOwner_007b7530@@QAEXPBUTimelineRequest_007b7530@@@Z  007b7530  /O2 /MD /Gy /EHsc /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/SPEngine/SPGraphicsThumbnailManager.cpp  ?Setup@cPlanetCapture@@QAEXPAUCaptureCam@@@Z  007b91f0  /O2 /MD /Gy /EHsc /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
 ../src/game/SPEngine/SPGraphicsThumbnailManager.cpp  __unwindfunclet$?Setup@cPlanetCapture@@QAEXPAUCaptureCam@@@Z$1  01214c90  /O2 /MD /Gy /EHsc /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
+../src/game/SPEngine/SPGraphicsThumbnailManager.cpp  ?StartCapture@ThumbnailCaptureOwner_007ba0b0@@QAEXPBUPlanetCaptureRequest_007ba0b0@@H@Z  007ba0b0  /O2 /MD /Gy /EHsc /TP /arch:SSE /fp:fast /GS- /Isrc/game/include
+../src/game/SPEngine/SPGraphicsThumbnailManager.cpp  __unwindfunclet$?StartCapture@ThumbnailCaptureOwner_007ba0b0@@QAEXPBUPlanetCaptureRequest_007ba0b0@@H@Z$1  01214d30  /O2 /MD /Gy /EHsc /TP /arch:SSE /fp:fast /GS- /Isrc/game/include

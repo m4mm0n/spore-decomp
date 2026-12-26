@@ -4029,7 +4029,43 @@ void* __stdcall FUN_00ff9100(void* pPosition, void* pParams)
 }
 
 // ---- stand-ins for the category refresh (slice s00ff9390) ----
-struct SpUIntVector { void DoInsertValue(unsigned int*, const unsigned int&); };  // defined in UTFSpore_Win32/instantiate.cpp
+#include "EA/Allocator/GlobalOperators.h"
+extern "C" char g_13f09b4[];
+extern "C" char kEastlAllocFile[];         // 0x013ebb38 "...EASTL/allocator.h"
+struct SpUIntVector {
+    unsigned* mpBegin; unsigned* mpEnd; unsigned* mpCapacity;
+    void DoInsertValue(unsigned* position, const unsigned& value);     // 0x004558a0
+};
+// The body of 0x004558a0 (instantiate.cpp) is here as well: with it in view cl knows that it keeps none of the addresses it gets. Condensed, not verified against retail.
+__declspec(noinline) inline void SpUIntVector::DoInsertValue(unsigned* position, const unsigned& value)
+{
+    if (mpEnd != mpCapacity) {
+        const unsigned* source = &value;
+        if (source >= position && source < mpEnd)
+            ++source;
+        *mpEnd = *(mpEnd - 1);
+        for (unsigned* p = mpEnd - 1; p != position; --p)
+            *p = *(p - 1);
+        *position = *source;
+        ++mpEnd;
+    } else {
+        const unsigned size = (unsigned)(mpEnd - mpBegin);
+        const unsigned capacity = size ? size * 2 : 1;
+        unsigned* const data = (unsigned*)operator new[](capacity * sizeof(unsigned), g_13f09b4, 0, 0, kEastlAllocFile, 0xd1);
+        unsigned* end = data;
+        for (unsigned* p = mpBegin; p != position; ++p, ++end)
+            *end = *p;
+        *end = value;
+        ++end;
+        for (unsigned* p = position; p != mpEnd; ++p, ++end)
+            *end = *p;
+        if (mpBegin && ((unsigned*)mpBegin)[-1])
+            operator delete[](mpBegin);
+        mpBegin = data;
+        mpEnd = end;
+        mpCapacity = data + capacity;
+    }
+}
 template <typename T>
 struct PtrVector_s00ff9390 {
     T* mpBegin;
@@ -4434,89 +4470,56 @@ static inline int CategoryCount_s00ff95a0(cCategoryObj_s00ff95a0* obj)
     return obj->m340.size() + obj->m354.size();
 }
 
+struct CategoryTotals_00ff95a0 : PtrVector_s00ff9390<uint32_t> {     // eastl::vector<uint32_t, sp_vector_allocator>
+    uint32_t mAllocator[2];
+    CategoryTotals_00ff95a0() { mpBegin = 0; mpEnd = 0; mpCapacity = 0; }
+    ~CategoryTotals_00ff95a0() { if (mpBegin && mpBegin[-1] != 0) operator delete[](mpBegin); }
+    uint32_t count() const { return (uint32_t)(mpEnd - mpBegin); }
+    void push_back(const uint32_t& value)
+    {
+        if (mpEnd < mpCapacity)
+            ::new (mpEnd++) uint32_t(value);
+        else
+            FUN_004558a0(mpEnd, value);
+    }
+};
 // @ 0x00ff95a0
 __declspec(noinline) void FUN_00ff95a0()
 {
     cGameNounManager_s00ff9390* nouns = (cGameNounManager_s00ff9390*)SP::NounManager();
-    PtrVector_s00ff9390<cGameNoun_s00ff9390*>* others = &nouns->GetGameDataVector(GameData_b21080, GameData_d3d420,
-                                                               GameData_b236c0, GameData_b1e500,
-                                                               0x18c816a)->mData;
-    int count = (int)(others->mpEnd - others->mpBegin);
-    if (count <= 1)
-        return;
-
-    PtrVector_s00ff9390<int> totals;
-    totals.mpBegin = 0;
-    totals.mpEnd = 0;
-    totals.mpCapacity = 0;
-
-    if (count > 0) {
-        int i = 0;
-        do {
-            cCategoryNoun_s00ff95a0* noun = (cCategoryNoun_s00ff95a0*)(*others)[i];
+    PtrVector_s00ff9390<cGameNoun_s00ff9390*>& others = nouns->GetGameDataVector(
+        GameData_b21080, GameData_d3d420, GameData_b236c0, GameData_b1e500, 0x18c816a)->mData;
+    const int count = others.size();
+    if (count > 1) {
+        // The number of objects in the cities of every noun that takes part.
+        CategoryTotals_00ff95a0 totals;
+        for (int i = 0; i < count; ++i) {
+            cCategoryNoun_s00ff95a0* noun = (cCategoryNoun_s00ff95a0*)others[i];
             if (noun->flag89 == 0) {
-                int total = 0;
-                PtrVector_s00ff9390<cCategoryObj_s00ff95a0*>* objs = noun->GetCities();
-                int objCount = objs->size();
-                if (objCount > 0) {
-                    cCategoryObj_s00ff95a0** p = objs->mpBegin;
-                    int remaining = objCount;
-                    do {
-                        total += CategoryCount_s00ff95a0(*p);
-                        p++;
-                        remaining--;
-                    } while (remaining != 0);
-                }
-
-                int* end = totals.mpEnd;
-                if (end < totals.mpCapacity) {
-                    totals.mpEnd = end + 1;
-                    if (end != 0)
-                        *end = total;
-                } else {
-                    totals.FUN_004558a0(end, total);
-                }
+                uint32_t total = 0;
+                PtrVector_s00ff9390<cCategoryObj_s00ff95a0*>& cities = *noun->GetCities();
+                const int cityCount = cities.size();
+                for (int j = 0; j < cityCount; ++j)
+                    total += CategoryCount_s00ff95a0(cities[j]);
+                totals.push_back(total);
             }
-            i++;
-        } while (i < count);
+        }
+
+        FUN_00ff84f0((int)totals.mpBegin, (int)totals.mpEnd);
+        const int median = totals[totals.count() / 2];
+
+        // Flag the nouns below the median.
+        for (int i = 0; i < count; ++i) {
+            int total = 0;
+            cCategoryNoun_s00ff95a0* noun = (cCategoryNoun_s00ff95a0*)others[i];
+            PtrVector_s00ff9390<cCategoryObj_s00ff95a0*>& cities = *noun->GetCities();
+            int j = 0;
+            const int cityCount = cities.size();
+            for (; j < cityCount; ++j)
+                total += CategoryCount_s00ff95a0(cities[j]);
+            ((cCategoryNoun_s00ff95a0*)others[i])->flag8a = total < median;
+        }
     }
-
-    FUN_00ff84f0((int)totals.mpBegin, (int)totals.mpEnd);
-    int median = totals.mpBegin[(totals.mpEnd - totals.mpBegin) >> 1];
-
-    if (count > 0) {
-        int i = 0;
-        do {
-            int sumA = 0;
-            int sumB = 0;
-            int extra = 0;
-            PtrVector_s00ff9390<cCategoryObj_s00ff95a0*>* objs = ((cCategoryNoun_s00ff95a0*)(*others)[i])->GetCities();
-            int objCount = objs->size();
-            int pairs = 0;
-            int skip = 0;
-            if (objCount >= 2) {
-                pairs = ((objCount - 2) >> 1) + 1;
-                skip = pairs * 2;
-                int remaining = pairs;
-                cCategoryObj_s00ff95a0** p = objs->mpBegin;
-                do {
-                    sumA += CategoryCount_s00ff95a0(p[0]);
-                    sumB += CategoryCount_s00ff95a0(p[1]);
-                    p += 2;
-                    remaining--;
-                } while (remaining != 0);
-            }
-            if (skip < objCount)
-                extra = CategoryCount_s00ff95a0((*objs)[skip]);
-
-            ((cCategoryNoun_s00ff95a0*)(*others)[i])->flag8a =
-                (uint8_t)(sumA + sumB + extra < median);
-            i++;
-        } while (i < count);
-    }
-
-    if (totals.mpBegin != 0 && ((int*)totals.mpBegin)[-1] != 0)
-        operator delete[](totals.mpBegin);
 }
 
 // @ 0x00ff9800

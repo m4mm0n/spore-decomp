@@ -115,3 +115,5 @@
 ../src/game/SPEngine/_at_00680000.cpp  ?DecodeFinish@Coder@@QAE_NXZ  0068e0c0  /O2 /MD /Gy /EHsc /TP /GS- /Isrc/game/include
 ../src/game/SPEngine/_at_00680000.cpp  ?Verify@Coder@@QAEDD@Z  0068e490  /O2 /MD /Gy /EHsc /TP /GS- /Isrc/game/include
 ../src/game/SPEngine/_at_00680000.cpp  ?Release@RefCounted@@QAEHXZ  00683f30  /O2 /MD /Gy /EHsc /TP /GS- /Isrc/game/include
+../src/game/SPEngine/_at_00680000.cpp  ?LoadObjects@ObjLoaderT@@QAEXPAXPAUIRd@@@Z  00683700  /O2 /MD /Gy /EHsc /TP /GS- /Isrc/game/include
+../src/game/SPEngine/_at_00680000.cpp  ?loadA@ObjLoaderT@@QAEXPAXPAUIRd@@@Z  00683ab0  /O2 /MD /Gy /EHsc /TP /GS- /Isrc/game/include

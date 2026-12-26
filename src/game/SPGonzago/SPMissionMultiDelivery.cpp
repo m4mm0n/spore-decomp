@@ -10,6 +10,7 @@ extern "C" char g_146f174[];
 extern "C" char g_146f184[];
 extern "C" char g_146f198[];
 
+#include "cSPVector3.h"
 #include "game/types.h"
 #include "SP/cGameData.h"
 #include "SP/cPlanet.h"
@@ -115,8 +116,67 @@ struct cSPMission_s00c4_98e0 {  // defined in SPGonzago/SPMission.cpp
 struct cSPSimPlanetHighLOD_s00ff_5d20 {  // defined in SPGonzago/SPSimulatorPlanet.cpp
     cSPPlanetaryArtifact* SpawnArtifact(cArtifactParams*);  // 0x00ff5d20
 };
-struct SpUIntVector {  // defined in UTFSpore_Win32/instantiate.cpp
-    void DoInsertValue(unsigned int*, unsigned int const&);  // 0x004558a0
+// EASTL's allocation function and vector members for plain 4-byte elements.  Their bodies are visible to the callers in
+// this file, as in retail: a local whose address only they get stays in registers across the other calls.
+void* __cdecl operator new[](unsigned int size, unsigned int alignment, unsigned int offset, const char* name, int flags, unsigned int debugFlags, const char* file, int line);   // 0x00f473c0
+extern "C" void* __cdecl memcpy(void* dst, const void* src, unsigned int bytes);
+__declspec(noinline) inline void* EASTL_Allocate(void*, unsigned int size, unsigned int alignment, unsigned int offset)  // 0x0042dee0
+{
+    if (alignment <= 8)
+        return ::operator new[](size, (const char*)g_13f09b4, 0, 0, (const char*)kEastlAllocFile, 0xd1);
+    return ::operator new[](size, alignment, offset, (const char*)g_13f09b4, 0, 0, (const char*)kEastlAllocFile, 0xe5);
+}
+template <class T>
+__forceinline void InsertVectorValue(T*& begin, T*& end, T*& capacity, void* allocator, T* position, const T& value)
+{
+    if (end != capacity) {
+        const T* pValue = &value;
+        if (pValue >= position && pValue < end)
+            ++pValue;
+        if (end)
+            *end = *(end - 1);
+        memmove(position + 1, position, (char*)(end - 1) - (char*)position);
+        *position = *pValue;
+        ++end;
+    } else {
+        const unsigned oldSize = (unsigned)(end - begin);
+        const unsigned newSize = oldSize ? 2 * oldSize : 1;
+        T* const newData = (T*)EASTL_Allocate(allocator, newSize * sizeof(T), 4, 0);
+        memcpy(newData, begin, (char*)position - (char*)begin);
+        T* newEnd = newData + (position - begin);
+        if (newEnd)
+            *newEnd = value;
+        ++newEnd;
+        memcpy(newEnd, position, (char*)end - (char*)position);
+        newEnd += end - position;
+        if (begin && ((const int*)begin)[-1])
+            ::operator delete[](begin);
+        begin = newData;
+        end = newEnd;
+        capacity = newData + newSize;
+    }
+}
+struct SpUIntVector {
+    unsigned* mBegin;       // +0x00
+    unsigned* mEnd;         // +0x04
+    unsigned* mCapacity;    // +0x08
+    void*     mAllocator;   // +0x0c
+
+    __declspec(noinline) void DoInsertValue(unsigned* position, const unsigned& value)  // 0x004558a0
+    {
+        InsertVectorValue(mBegin, mEnd, mCapacity, &mAllocator, position, value);
+    }
+};
+struct SPVecFloat_s004553b0 {
+    float* mBegin;          // +0x00
+    float* mEnd;            // +0x04
+    float* mCapacity;       // +0x08
+    void*  mAllocator[2];   // +0x0c
+
+    __declspec(noinline) void VectorPushBack3(float* position, const float& value)  // 0x00455660
+    {
+        InsertVectorValue(mBegin, mEnd, mCapacity, &mAllocator, position, value);
+    }
 };
 struct MissionWideStringAlloc;
 struct SPObject {  // defined in SPGonzago/SPMission.cpp
@@ -1050,7 +1110,19 @@ struct cFloatVector {
     f32* mpEnd;                         // 0x04
     f32* mpCap;                         // 0x08
 
-    void reserve(u32 count);                                    // 0x004e0880
+    __declspec(noinline) void reserve(u32 count)                // 0x004e0880
+    {
+        if (count > (u32)(mpCap - mpBegin)) {
+            const u32 size = (u32)(mpEnd - mpBegin);
+            f32* const newData = (f32*)EASTL_Allocate(this + 1, count * sizeof(f32), 4, 0);
+            memcpy(newData, mpBegin, (char*)mpEnd - (char*)mpBegin);
+            if (mpBegin && ((const int*)mpBegin)[-1])
+                ::operator delete[](mpBegin);
+            mpBegin = newData;
+            mpEnd = newData + size;
+            mpCap = newData + count;
+        }
+    }
     void DoInsertValue(f32* end, const f32* value);              // 0x00455660
 
     void push_back(const f32& value)
@@ -2387,6 +2459,43 @@ u8 cSPMissionMultiDelivery_s00c5_8920::GetTagString(u32 tag, cWString* out)
     return ((::SPObject*)this)->GetTagString(tag, (MissionWideStringAlloc*)out);
 }
 
+// eastl::vector<float> with its 8-byte allocator; the function frees it by hand.
+struct cRoutePoints : SPVecFloat_s004553b0 {
+    cRoutePoints() { mBegin = 0; mEnd = 0; mCapacity = 0; }
+    void reserve(u32 count) { ((cFloatVector*)this)->reserve(count); }
+    void push_back(const float& value)
+    {
+        if (mEnd < mCapacity) {
+            float* slot = mEnd;
+            mEnd = slot + 1;
+            if (slot)
+                *slot = value;
+        } else {
+            VectorPushBack3(mEnd, value);
+        }
+    }
+    void free()
+    {
+        if (mBegin && ((const int*)mBegin)[-1])
+            ::operator delete[](mBegin);
+    }
+};
+static inline u32 StarID(const cStarRecord* star) { return star->mField70; }
+static __forceinline cSPVector3 Subtract(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x - b.x, a.y - b.y, a.z - b.z); }
+static __forceinline cSPVector3 Multiply(const cSPVector3& a, float scale) { return cSPVector3(a.x * scale, a.y * scale, a.z * scale); }
+static __forceinline void Advance(cSPVector3& position, const cSPVector3& step)
+{
+    position.x += step.x;
+    position.y += step.y;
+    position.z += step.z;
+}
+static __forceinline float Length(const cSPVector3& v)
+{
+    float lengthSq = v.y * v.y;
+    lengthSq += v.z * v.z;
+    lengthSq += v.x * v.x;
+    return InlineSqrt(lengthSq);
+}
 // @ 0x00c58b70
 i32 cSPMissionMultiDelivery_s00c5_8920::CreateStarMapDestinationIndicator(cStarRecord* from, cStarRecord* to, u32 param)
 {
@@ -2395,61 +2504,39 @@ i32 cSPMissionMultiDelivery_s00c5_8920::CreateStarMapDestinationIndicator(cStarR
 
     VEffect* visual = GetStarMap()->CreateStarRecordVisual(from, (int)0x166521a5u, (int)param);
     GetStarMap()->AddVisual(visual, 0);
-    mVisualVec.push_back(visual);
+    mVisualVec.push_back(reinterpret_cast<void* const&>(visual));
 
-    Vec3 fromPos;
-    {
-        const Vec3& ref = from->GetPosition();
-        fromPos.x = ref.x;
-        fromPos.y = ref.y;
-        fromPos.z = ref.z;
-    }
-    const Vec3& toRef = to->GetPosition();
-    Vec3 delta;
-    delta.x = toRef.x - fromPos.x;
-    delta.y = toRef.y - fromPos.y;
-    delta.z = toRef.z - fromPos.z;
+    cSPVector3 position = (const cSPVector3&)from->GetPosition();
+    const cSPVector3 target = (const cSPVector3&)to->GetPosition();
+    const cSPVector3 delta = Subtract(target, position);
+    const u32 segments = 1 - (u32)(Length(delta) * -10.0f);
+    const u32 count = segments + 1;
 
-    f32 distanceSq = delta.x * delta.x + (delta.y * delta.y + delta.z * delta.z);
-    u32 n = 1 - (u32)(InlineSqrt(distanceSq) * gNegTen);
-    u32 count = n + 1;
-
-    cFloatVector points;
+    cRoutePoints points;
     points.reserve(count * 3 * 4);
-
-    f32 inv = 1.0f / (f32)n;
-    Vec3 step;
-    step.x = delta.x * inv;
-    step.y = delta.y * inv;
-    step.z = delta.z * inv;
-
+    const cSPVector3 step = Multiply(delta, 1.0f / (float)segments);
     for (u32 i = 0; i < count; ++i) {
-        points.push_back(fromPos.x);
-        points.push_back(fromPos.y);
-        points.push_back(fromPos.z);
-        fromPos.x += step.x;
-        fromPos.y += step.y;
-        fromPos.z += step.z;
+        points.push_back(position.x);
+        points.push_back(position.y);
+        points.push_back(position.z);
+        Advance(position, step);
     }
 
-    VEffect* effect = GetStarMap()->FUN_01045120(from->mField70, visual);
+    VEffect* effect = GetStarMap()->FUN_01045120(StarID(from), visual);
     if (effect == 0) {
-        if (SpIsOwned(points.mpBegin))
-            ::operator delete[](points.mpBegin);
+        points.free();
         return -1;
     }
-
-    effect->FUN_0044(13, points.mpBegin, (i32)(count * 3));
+    effect->FUN_0044(13, points.mBegin, (i32)(count * 3));
 
     u32 argb = ((SP::cSPMissionManager*)SP::GetMissionManager())->FUN_00febf80(this);
     Vec3 rgb;
-    rgb.x = (f32)((argb >> 16) & 0xff) * (1.0f / 255.0f);
-    rgb.y = (f32)((argb >> 8) & 0xff) * (1.0f / 255.0f);
-    rgb.z = (f32)(argb & 0xff) * (1.0f / 255.0f);
+    rgb.x = (float)((argb >> 16) & 0xff) * (1.0f / 255.0f);
+    rgb.y = (float)((argb >> 8) & 0xff) * (1.0f / 255.0f);
+    rgb.z = (float)(argb & 0xff) * (1.0f / 255.0f);
     effect->FUN_0040(5, &rgb, 1);
 
-    if (SpIsOwned(points.mpBegin))
-        ::operator delete[](points.mpBegin);
+    points.free();
     return (i32)visual;
 }
 

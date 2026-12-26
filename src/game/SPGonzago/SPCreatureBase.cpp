@@ -4284,7 +4284,7 @@ struct CB_s00c0_53b0 {
     uint8_t  pad1[0x1000 - 0xb5c];
     float    mField1000;                 // +0x1000
 
-    void func74h(int a, int b);     // 0x00c053b0
+    void func74h(const struct LookAtTarget& target);     // 0x00c053b0
     void func58h(float dt);                     // 0x00c05810
     void func5a8h(int value);                 // 0x00c05a80
     float func5bf0();                           // 0x00c05bf0

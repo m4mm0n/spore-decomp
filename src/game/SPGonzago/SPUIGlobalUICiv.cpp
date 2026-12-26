@@ -1921,19 +1921,22 @@ struct RefVec_s00ba_b8a0 {
     }
 };
 
+struct SpUIntVector { void DoInsertValue(unsigned int*, const unsigned int&); };  // defined in UTFSpore_Win32/instantiate.cpp
 // SPVector<unsigned int>: POD elements, so erase() only copies and rewinds.
 struct U32Vec_s00ba_b8a0 {
     u32* pBegin;        // +0x00
     u32* pEnd;          // +0x04
     u32* pCap;          // +0x08
-    void DoInsertValue(u32* pPos, const u32& value);   // 0x004558a0
+    void DoInsertValue(u32* pPos, const u32& value) { ((SpUIntVector*)this)->DoInsertValue(pPos, value); }   // 0x004558a0
     void Clear()
     {
-        u32* pB = pBegin;
-        u32* pE = pEnd;
-        u32  n  = (u32)(pE - pB);
-        memcpy(pB, pE, (u32)(pEnd - pE) * 4);   // copy [last,end) == empty
-        pEnd -= n;
+        EraseRange(pBegin, pEnd);
+    }
+    bool IsEmpty() const { return pBegin == pEnd; }
+    __forceinline void EraseRange(u32* first, u32* last)
+    {
+        memcpy(first, last, (u32)((char*)pEnd - (char*)last));
+        pEnd -= last - first;
     }
 };
 
@@ -2214,67 +2217,60 @@ void Manager_s00ba_be70::FUN_00bac3a0()
     }
 }
 
+#include "SP/cIPropertyManager.h"
+#include "SP/cPropertyList.h"
+#include "EA/Variant.h"
+struct PropertyIdVector : U32Vec_s00ba_b8a0 {    // eastl::vector<unsigned int, sp_vector_allocator>
+    u32 mAllocator[2];  // +0x0c
+    PropertyIdVector() { pBegin = 0; pEnd = 0; pCap = 0; }
+    ~PropertyIdVector() { if (pBegin && ((u32*)pBegin)[-1] != 0) operator delete[](pBegin); }
+    u32 size() const { return (u32)(pEnd - pBegin); }
+};
+inline void PushId(U32Vec_s00ba_b8a0& ids, const u32& id)
+{
+    if (ids.pEnd < ids.pCap)
+        ::new (ids.pEnd++) u32(id);
+    else
+        ids.DoInsertValue(ids.pEnd, id);
+}
+inline const bool* GetVariantBool(const EA::Variant* v)
+{
+    return (v->mFlags & (EA::Variant::kfCArray | EA::Variant::kfRawPointer)) ? (const bool*)v->mPointer.mpData : &v->mBool;
+}
+inline bool ReadBoolProperty(const SP::cPropertyList* list, u32 id, bool& value)
+{
+    const EA::Variant* property;
+    if (list && list->GetProperty(id, &property) && property->mTypeId == EA::Variant::kTypeBool) {
+        value = *GetVariantBool(property);
+        return true;
+    }
+    return false;
+}
+
 // 0x00bac620 -- enumerate the property-id list returned by the property server
 // and grow the +0xa0 vector with one element per id.
 // @ 0x00bac620
 void Manager_s00ba_be70::FUN_00bac620(int nType)
 {
-    U32Vec_s00ba_b8a0& ids = mIdsA0;
+    if (mIdsA0.IsEmpty()) {
+        U32Vec_s00ba_b8a0& ids = mIdsA0;                   // only when the vector is empty
+        PropertyIdVector props;
+        ids.Clear();
+        SP::PropertyManager()->GetPropertyListIDs(0xe38475d9, (eastl::vector<unsigned int, eastl::sp_vector_allocator>*)&props);
 
-    if (ids.pBegin != ids.pEnd)
-        return;                                     // only when the vector is empty
-
-    ids.Clear();
-
-    U32Vec_s00ba_b8a0 props;
-    props.pBegin = 0;
-    props.pEnd   = 0;
-    props.pCap   = 0;
-
-    ((PropertyMgr_s00ba_b8a0*)SP::PropertyManager())->Query(0xe38475d9, (void**)&props);
-
-    for (u32 i = 0; i < (u32)(props.pEnd - props.pBegin); ++i) {
-        u8  b0 = 0;
-        u8  b1;
-        void* pRef = 0;
-
-        char ok = ((PropertyMgr_s00ba_b8a0*)SP::PropertyManager())->Resolve(props.pBegin[i], 0xe38475d9, &pRef);
-        if (ok && pRef) {
-            void* pVal;
-            if (((PropertyRef_s00ba_b8a0*)pRef)->Read(0xea288a88, &pVal)
-                && *(u16*)((u8*)pVal + 0x12) == 1) {
-                void* pD = pVal;
-                if (*(u8*)((u8*)pVal + 0x10) & 0x30)
-                    pD = *(void**)pVal;
-                b0 = *(u8*)pD;
+        for (u32 i = 0; i < props.size(); ++i) {
+            bool bHidden = false;
+            bool bType;
+            EA::AutoRefCount<SP::cPropertyList> pList;
+            bool bFound = SP::PropertyManager()->GetPropertyList(props.pBegin[i], 0xe38475d9, pList.AsPPTypeParam());
+            if (bFound) {
+                ReadBoolProperty(pList.get(), 0xea288a88, bHidden);
+                ReadBoolProperty(pList.get(), 0xb57908c6, bType);
             }
-            void* pVal2;
-            if (((PropertyRef_s00ba_b8a0*)pRef)->Read(0xb57908c6, &pVal2)
-                && *(u16*)((u8*)pVal2 + 0x12) == 1) {
-                void* pD = pVal2;
-                if (*(u8*)((u8*)pVal2 + 0x10) & 0x30)
-                    pD = *(void**)pVal2;
-                b1 = *(u8*)pD;
-            }
+            if (!bFound || (bType == (bool&)nType && !bHidden))
+                PushId(ids, props.pBegin[i]);
         }
-
-        if (!ok || (b1 == (u8)nType && b0 == 0)) {
-            if (ids.pEnd < ids.pCap) {
-                u32* pSlot = ids.pEnd;
-                ids.pEnd = pSlot + 1;
-                if (pSlot)
-                    *pSlot = props.pBegin[i];
-            } else {
-                ids.DoInsertValue(ids.pEnd, props.pBegin[i]);
-            }
-        }
-
-        if (pRef)
-            VCall_s00ba_b8a0(pRef, 0x04);                      // Release
     }
-
-    if (props.pBegin && ((u32*)props.pBegin)[-1] != 0)
-        operator delete[](props.pBegin);
 }
 
 // @ 0x00bac7d0

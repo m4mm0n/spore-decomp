@@ -4246,23 +4246,38 @@ void __thiscall C::update(float dt)
     }
 }
 
+struct Vec3_s00b82470;
+struct cPlanetModel_s00b82470 { Vec3_s00b82470* SnapB(Vec3_s00b82470* out, const Vec3_s00b82470* in, char flag); };   // 0x00b82970
+// A thing placed on the planet: where it stands and which way it faces.
+struct PlacedObject_bc3c20 {
+    uint32_t   mField00;
+    cSPVector3 mPosition;          // +0x004
+    cSPVector3 mDirection;         // +0x010
+    char       pad01c[0x7bd - 0x1c];
+    bool       mUnscaled;          // +0x7bd
+};
+static __forceinline float Length_bc3c20(const cSPVector3& v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z + 1.0e-8f); }
+static __forceinline float LengthZFirst_bc3c20(const cSPVector3& v) { return sqrtf(v.z * v.z + (v.x * v.x + v.y * v.y) + 1.0e-8f); }
+static __forceinline cSPVector3 Scaled_bc3c20(const cSPVector3& v, float f) { return cSPVector3(v.x * f, v.y * f, v.z * f); }
+static __forceinline cSPVector3 Normalized_bc3c20(const cSPVector3& v) { return Scaled_bc3c20(v, 1.0f / Length_bc3c20(v)); }
+static __forceinline cSPVector3 NormalizedZFirst_bc3c20(const cSPVector3& v) { return Scaled_bc3c20(v, 1.0f / LengthZFirst_bc3c20(v)); }
+static __forceinline cSPVector3 Sum_bc3c20(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.x + b.x, a.y + b.y, a.z + b.z); }
+static __forceinline cSPVector3 Cross_bc3c20(const cSPVector3& a, const cSPVector3& b) { return cSPVector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+
 // @ 0x00bc3c20
 extern "C" void* __stdcall FUN_00bc3c20(void* out, char* obj, const float* v2, float f) throw(...)
 {
-    float ax = *(float*)(obj + 4), ay = *(float*)(obj + 8), az = *(float*)(obj + 0xc);
-    float bx = *(float*)(obj + 0x10), by = *(float*)(obj + 0x14), bz = *(float*)(obj + 0x18);
-    float ia = 1.0f / sqrtf(az * az + (ax * ax + ay * ay) + 1e-8f);
-    float ib = 1.0f / sqrtf((bx * bx + by * by) + bz * bz + 1e-8f);
-    bx *= ib; by *= ib; bz *= ib;
-    if (*(char*)(obj + 0x7bd)) f = 1.0f;
-    float s = v2[0] * f;
-    float t = v2[1] * f;
-    V3 r;
-    r.x = (by * (ia * az) - bz * (ay * ia)) * s + ax + bx * t;
-    r.y = (bz * (ia * ax) - (ia * az) * bx) * s + ay + by * t;
-    r.z = (bx * (ay * ia) - by * (ia * ax)) * s + az + bz * t;
-    void* pm = PlanetModel(out, &r, 0);
-    ((PM*)pm)->f00b82970();
+    const PlacedObject_bc3c20* const object = (const PlacedObject_bc3c20*)obj;
+    const cSPVector3 position(object->mPosition);
+    const cSPVector3 normal = NormalizedZFirst_bc3c20(position);
+    const cSPVector3 forward = Normalized_bc3c20(object->mDirection);
+    const cSPVector3 up(normal);
+    const cSPVector3 side = Cross_bc3c20(forward, up);
+
+    const float scale = object->mUnscaled ? 1.0f : f;
+    const float along = v2[1] * scale, across = v2[0] * scale;
+    const cSPVector3 target = Sum_bc3c20(Sum_bc3c20(position, Scaled_bc3c20(side, across)), Scaled_bc3c20(forward, along));
+    ((cPlanetModel_s00b82470*)SP::PlanetModel())->SnapB((Vec3_s00b82470*)out, (const Vec3_s00b82470*)&target, 0);
     return out;
 }
 
@@ -8649,117 +8664,116 @@ cAnimalTrap* cAnimalTrap::ScalarDeletingDtor(unsigned flags)
     return this;
 }
 
+#include "EA/Swarm/cIEffectsManager.h"
+#include "EA/Swarm/cIVisualEffect.h"
+namespace SP { class cTribe_s00c8_fbb0 { public: void* GetChieftain(); }; }   // 0x00c8fd30, as SPTribe.cpp defines it
+// The transform the trap's effects are placed with; its default constructor is inlined.
+struct EffectTransform_bcbc80 : cSPTransform_s00bc2570 {
+    EffectTransform_bcbc80()
+    {
+        mFlags = 0;
+        mModCount = 0;
+        mTranslation[0] = g_vecZero.x;
+        mTranslation[1] = g_vecZero.y;
+        mTranslation[2] = g_vecZero.z;
+        mScale = 1.0f;
+        mRotation.Assign(&g_matrixSeed);
+    }
+    void SetTranslation(const cSPVector3& v) { *(Vector3*)mTranslation = *(const Vector3*)&v; mFlags |= 4; mModCount++; }
+    void SetRotation(const Matrix3& m) { mRotation = m; mFlags |= 2; mModCount++; }
+    void SetScale(float fScale) { mScale = fScale; mModCount++; }
+};
+// fixed_vector<AutoRefCount<cSpatialObject>, 32>
+struct SpatialHits_bcbc80 {
+    typedef EA::AutoRefCount<SP::cSpatialObject> Ref;
+    Ref* mpBegin;
+    Ref* mpEnd;
+    Ref* mpCapacity;
+    uint32_t mAllocator[3];
+    uint32_t mBuffer[32];
+    SpatialHits_bcbc80()
+    {
+        mAllocator[2] = 0;
+        Ref* const first = (Ref*)mBuffer;
+        mpBegin = first;
+        mpEnd = first;
+        mpCapacity = first + 32;
+    }
+    ~SpatialHits_bcbc80()
+    {
+        for (Ref *it = mpBegin, *const last = mpEnd; it < last; ++it)
+            it->~Ref();
+        if (mpBegin && ((int*)mpBegin)[-1])
+            operator delete[](mpBegin);
+    }
+    unsigned size() const { return (unsigned)(mpEnd - mpBegin); }
+    Ref& operator[](unsigned i) { return mpBegin[i]; }
+};
+struct GameView_bcbc80 {
+    virtual void h00(); virtual void h04(); virtual void h08(); virtual void h0c(); virtual void h10(); virtual void h14();
+    virtual void h18(); virtual void h1c(); virtual void h20(); virtual void h24(); virtual void h28(); virtual void h2c();
+    virtual void h30(); virtual void h34(); virtual void h38(); virtual void h3c(); virtual void h40(); virtual void h44();
+    virtual bool FindObjects(const cSPVector3& center, float radius, SpatialHits_bcbc80* hits, int, int, int);   // +0x48
+};
+static __forceinline SP::cCombatant* Combatant_bcbc80(void* creature) { return creature ? (SP::cCombatant*)((char*)creature + 0x5a8) : 0; }
+static __forceinline cSPVector3 Scaled_bcbc80(const cSPVector3& v, float f)
+{
+    const float x = v.x, y = v.y, z = v.z;
+    return cSPVector3(x * f, y * f, z * f);
+}
+static __forceinline float Length_bcbc80(const cSPVector3& v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z + 1.0e-8f); }
+static __forceinline cSPVector3 Normalized_bcbc80(const cSPVector3& v) { return Scaled_bcbc80(v, 1.0f / Length_bcbc80(v)); }
+static __forceinline void StartEffect_bcbc80(EA::AutoRefCount<EA::Swarm::cIVisualEffect>& effect, uint32_t id, const EffectTransform_bcbc80& transform)
+{
+    if (SP::EffectsManager()->CreateVisualEffect(id, 0, effect.AsPPTypeParam())) {
+        effect->SetSourceTransform((const EA::Swarm::cTransform&)transform);
+        effect->Start((EA::Swarm::cIVisualEffect::tTransitionType)0);
+    }
+}
+
 // @ 0x00bcbc80
 void cAnimalTrap::Update()
 {
-    if (mp114 && ((bool (__thiscall*)(void*))(*(void***)mp114)[4])(mp114))
+    EA::AutoRefCount<EA::Swarm::cIVisualEffect>& effect = (EA::AutoRefCount<EA::Swarm::cIVisualEffect>&)mp114;
+    if (effect.get() && effect->IsRunning())
         return;
 
-    EffectParams ep;
-    ep.mFlags = 0;
-    ep.mRefCount = 0;
-    ep.mPos.x = g_vecZero.x;
-    ep.mPos.y = g_vecZero.y;
-    ep.mPos.z = g_vecZero.z;
+    EffectTransform_bcbc80 transform;
+    SP::cSpatialObject* const spatial = (SP::cSpatialObject*)&mSpatial;
+    transform.SetTranslation(spatial->GetPosition());
+    const cSPVector3 facing = spatial->GetFacing();
+    const cSPVector3 up = Normalized_bcbc80(spatial->GetPosition());
+    Matrix3 rotation;
+    Matrix3FromFacingAndUp(&rotation, (const Vector3*)&facing, (const Vector3*)&up);
+    transform.SetRotation(rotation);
+    transform.SetScale(1.0f);
 
-    Matrix3 mtx;
-    Matrix3Assign(&mtx, &g_matrixSeed);
+    StartEffect_bcbc80(effect, 0x39897926, transform);
+    if (mState == 4)
+        StartEffect_bcbc80(effect, 0x2cb92f84, transform);
 
-    void* spatial = &mSpatial;
-    ep.mPos = *(const Vector3*)((void* (__thiscall*)(void*))(*(void***)spatial)[0x2c / 4])
-                  (spatial);
-    ep.mFlags |= 4;
-    ep.mRefCount++;
+    TribeMgrNoun* const& noun = ((TribeMgr*)SpeciesArchetypes())->mpNoun;
+    const SP::cPropertyList* const tuning = (const SP::cPropertyList*)noun->mpProps;
+    const float radius = SP::GetPropertyFloat(tuning, 0xb1112498, 10.0f);
 
-    Vector3 up;
-    ((void (__thiscall*)(void*, Vector3*))(*(void***)spatial)[0x5c / 4])(spatial, &up);
-
-    const Vector3* pos = (const Vector3*)((void* (__thiscall*)(void*))
-                            (*(void***)spatial)[0x2c / 4])(spatial);
-    Vector3 facing;
-    float inv = 1.0f / sqrtf(pos->x * pos->x + pos->y * pos->y + pos->z * pos->z + g_13ec4b8);
-    facing.x = pos->x * inv;
-    facing.y = pos->y * inv;
-    facing.z = pos->z * inv;
-
-    Matrix3 tmp;
-    Matrix3FromFacingAndUp(&tmp, &up, &facing);
-    mtx = tmp;
-
-    ep.mFlags |= 2;
-    ep.mRefCount++;
-    ep.mRefCount++;
-    ep.mScale = DAT_01485720;
-
-    void* em = SP::EffectsManager();
-    if (mp114) {
-        void* p = mp114;
-        mp114 = 0;
-        ((FnThis0)(*(void***)p)[1])(p);
-    }
-    if (((bool (__thiscall*)(void*, uint32_t, int, void**))(*(void***)em)[0x2c / 4])
-            (em, 0x39897926, 0, &mp114)) {
-        ((void (__thiscall*)(void*, EffectParams*))(*(void***)mp114)[6])(mp114, &ep);
-        ((void (__thiscall*)(void*, int))(*(void***)mp114)[2])(mp114, 0);
-    }
-    if (mState == 4) {
-        void* em2 = SP::EffectsManager();
-        if (mp114) {
-            void* p = mp114;
-            mp114 = 0;
-            ((FnThis0)(*(void***)p)[1])(p);
-        }
-        if (((bool (__thiscall*)(void*, uint32_t, int, void**))(*(void***)em2)[0x2c / 4])
-                (em2, 0x2cb92f84, 0, &mp114)) {
-            ((void (__thiscall*)(void*, EffectParams*))(*(void***)mp114)[6])(mp114, &ep);
-            ((void (__thiscall*)(void*, int))(*(void***)mp114)[2])(mp114, 0);
-        }
-    }
-
-    void* propOwner = SpeciesArchetypes();
-    float radius = SP::GetPropertyFloat((SP::cPropertyList const*)(*(void**)(*(uint32_t*)((char*)propOwner + 0x1c) + 0x130)),
-                                    0xb1112498, g_defaultRadius);
-
-    struct BufHolder { uint32_t mOwner; void* mItems[32]; };
-    BufHolder holder;
-    PtrVec vec;
-    holder.mOwner = 0;
-    vec.mpBegin = holder.mItems;
-    vec.mpEnd = holder.mItems;
-    vec.mpCap = holder.mItems + 32;
-    void* hits = SP::GameViewManager();
-    uint32_t q = ((uint32_t (__thiscall*)(void*, float, PtrVec*, int, int, int))
-                  (*(void***)spatial)[0x2c / 4])(spatial, radius, &vec, 0, 0, 0);
-    if (((bool (__thiscall*)(void*, uint32_t))(*(void***)hits)[0x48 / 4])(hits, q)) {
-        unsigned n = (unsigned)(vec.mpEnd - vec.mpBegin);
-        for (unsigned i = 0; i < n; i++) {
-            void* obj = vec.mpBegin[i];
-            if (!obj)
-                continue;
-            void* found = ((void* (__thiscall*)(void*, uint32_t))(*(void***)obj)[0xb8 / 4])
-                              (obj, 0xd0036e08);
-            if (!found)
-                continue;
-            void* chief = GetChieftain(SP::NounManager()->GetPlayerTribe());
-            void* tool = (void*)((char*)found + 0x5a8);
-            void* chiefTool = chief ? (void*)((char*)chief + 0x5a8) : 0;
-            SP::NounManager();
-            int empire = GetPlayerEmpireOrMinus1();
-            ((void (__thiscall*)(void*, float, int, int, const Vector3*, void*))
-                (*(void***)tool)[6])(tool, g_bigDistance, empire, 0x11, &up, chiefTool);
+    // Everything in range that can fight takes a deadly hit from the player tribe's chieftain.
+    SpatialHits_bcbc80 hits;
+    if (((GameView_bcbc80*)SP::GameViewManager())->FindObjects(spatial->GetPosition(), radius, &hits, 0, 0, 0)) {
+        for (unsigned i = 0, count = hits.size(); i < count; ++i) {
+            SP::cSpatialObject* const object = hits[i].get();
+            if (object) {
+                void* const creature = object->AsInterface((EA::COM::InterfaceId)0xd0036e08);
+                if (creature) {
+                    SP::cCombatant* const attacker = Combatant_bcbc80(((SP::cTribe_s00c8_fbb0*)SP::NounManager()->GetPlayerTribe())->GetChieftain());
+                    Combatant_bcbc80(creature)->TakeHit(9999999.0f, SP::NounManager()->GetPlayerPoliticalID(), (SP::cCombatant::eDamageType)0x11, facing, attacker);
+                }
+            }
         }
     }
 
     mState++;
     if (mState == 5)
         m110 = 0;
-    for (void** it = vec.mpBegin; it < vec.mpEnd; ++it) {
-        void* obj = *it;
-        if (obj)
-            ((void (__thiscall*)(void*))(*(void***)obj)[0xc0 / 4])(obj);
-    }
-    if (vec.mpBegin && *(uint32_t*)(vec.mpBegin - 1))
-        operator delete[](vec.mpBegin);
 }
 
 // @ 0x00bcc010

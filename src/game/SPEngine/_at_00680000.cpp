@@ -1494,12 +1494,9 @@ struct CJobHolder2 {
 extern "C" void  __cdecl CopyBackward1800(void*, void*, void*);   // 0x0681e40
 extern "C" void* __cdecl MoveBackN1800(void*, void*, void*);      // 0x0681d20
 extern "C" void  __cdecl Destroy1800(void*, void*, void*);        // 0x0680bf0
-__forceinline void Elem1800TailDtor(void* p);                 // 0x0680730
 struct Obj1800CtorT { void ctor(const void* src); };               // 0x0681800
 struct ObjB50AssignT { __forceinline void assign(const void* src); };   // 0x0681b50
-struct ObjACtorT { __forceinline void ctor(const void* src); };    // 0x0681a10 (thiscall)
 struct LoadEntriesT { };             // 0x06812c0
-struct ReadStrKeyT  { __forceinline void read(void* out, IRd* r); };   // 0x0680560
 static __forceinline char* S8UninitializedCopy(const char* pSource, const char* pSourceEnd, char* pDestination)
 {
     MemcpyT(pDestination, pSource, (unsigned)(pSourceEnd - pSource));
@@ -1547,10 +1544,6 @@ struct MapY {
     NodeY** InsertPair(NodeY** out, NodeY* pos, int* key, char b);
     void InsertUnique(void* pair, const int* key, int flag);
 };
-struct ObjA_s0068_2f40 {
-    Pod16 m0; V20 mF0; V20 mF1; V20 mF2; V20 mF3;
-    ObjA_s0068_2f40(const ObjA_s0068_2f40&); ~ObjA_s0068_2f40() {}
-};
 struct Obj1800_s0068_2f40 {
     uint32_t w0[24]; uint32_t flag; uint8_t pad64[0x10];
     V20 mF0; V20 mF1; V20 mF2; V20 mF3;
@@ -1560,27 +1553,6 @@ struct Vec1800 {
     Obj1800_s0068_2f40* begin; Obj1800_s0068_2f40* end; Obj1800_s0068_2f40* cap;
     void insert(Obj1800_s0068_2f40* pos, const Obj1800_s0068_2f40& x);
 };
-struct VecA {
-    ObjA_s0068_2f40* begin; ObjA_s0068_2f40* end; ObjA_s0068_2f40* cap;
-    void insert(ObjA_s0068_2f40* pos, const ObjA_s0068_2f40& x);
-};
-struct Elem1800 {
-    uint32_t          head;      // +0x00
-    S8_s0068_2f40                str0;      // +0x04
-    S8_s0068_2f40                str1;      // +0x18
-    S8_s0068_2f40                str2;      // +0x2c
-    S8_s0068_2f40                str3;      // +0x40
-    uint32_t          u54;      // +0x54
-    uint32_t          i58;      // +0x58
-    uint32_t          i5c;      // +0x5c
-    uint32_t          i60;      // +0x60
-    V20               entries;   // +0x64
-    V20               vU32_0;    // +0x78
-    V20               vU32_1;    // +0x8c
-    V20               vU32_2;    // +0xa0
-    V20               vU32_3;    // +0xb4
-};
-struct Elem1800CtorT { void ctor(); };                         // 0x0680890 (thiscall)
 struct ObjLoaderT {
     void LoadObjects(void* vec, IRd* r);      // 0x0683700
     void loadA(void* vec, IRd* r);         // 0x0683AB0
@@ -1874,7 +1846,6 @@ __declspec(noinline) void __stdcall FUN_00680560(unsigned* pBits, IOStream* pStr
     bit = (bit << 1) | (bit >> 31);
   } while ((int)i < 0x9a);
 }
-__forceinline void ReadStrKeyT::read(void* out, IRd* r) { FUN_00680560((unsigned*)out, (IOStream*)r); }
 
 // @ 0x006805c0
 __declspec(noinline) void Ser68::FUN_006805c0(char** pVec, IOStream* pStream) {
@@ -1908,7 +1879,6 @@ __declspec(noinline) Vec48_s0068_0730::~Vec48_s0068_0730() {
     reinterpret_cast<SP::cString*>(&first->str)->~cString();
 }
 __forceinline M5a0_s0068_1f10::~M5a0_s0068_1f10() { ((Vec48_s0068_0730*)this)->~Vec48_s0068_0730(); }
-__forceinline void Elem1800TailDtor(void* p) { ((Vec48_s0068_0730*)p)->~Vec48_s0068_0730(); }
 
 // @ 0x006809f0
 CheatRecordList::~CheatRecordList() {
@@ -2208,6 +2178,7 @@ struct ValueVector_00681800 {
     int* mpCapacity;   // +0x08
     int mAllocator[2];   // +0x0c
     void Create(unsigned int count, const int* allocator);   // 0x004aa350
+    ValueVector_00681800() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
     ValueVector_00681800(const ValueVector_00681800& other)
     {
         const int count = other.mpEnd - other.mpBegin;
@@ -2215,12 +2186,19 @@ struct ValueVector_00681800 {
         int* const end = CopyValues_00681800(other.mpBegin, other.mpEnd, mpBegin);
         mpEnd = end;
     }
-    ~ValueVector_00681800();
+    ~ValueVector_00681800() { if (mpBegin && mpBegin[-1]) operator delete[](mpBegin); }
+    void push_back(const unsigned int& value)
+    {
+        if (mpEnd < mpCapacity)
+            ::new ((void*)mpEnd++) unsigned int(value);
+        else
+            ((SpUIntVector*)this)->DoInsertValue((unsigned int*)mpEnd, value);
+    }
 };
 struct KeyMap_00681800 {
     int mData[5];
     KeyMap_00681800(const KeyMap_00681800& other);   // 0x00680a50
-    ~KeyMap_00681800();
+    __forceinline ~KeyMap_00681800() { ((Vec48_s0068_0730*)this)->~Vec48_s0068_0730(); }
 };
 struct Settings_00681800 {
     int m00;   // +0x00
@@ -2252,7 +2230,9 @@ struct Settings_00681800 {
     ValueVector_00681800 mSecond;   // +0x88
     ValueVector_00681800 mThird;   // +0x9c
     ValueVector_00681800 mFourth;   // +0xb0
+    Settings_00681800();   // 0x00680890
     Settings_00681800(const Settings_00681800& other);
+    __forceinline ~Settings_00681800() {}
 };
 // @ 0x00681800
 Settings_00681800::Settings_00681800(const Settings_00681800& other)
@@ -2275,6 +2255,7 @@ struct ValueVector_00681a10 {
     int* mpCapacity;   // +0x08
     int mAllocator[2];   // +0x0c
     void Create(unsigned int count, const int* allocator);   // 0x004aa350
+    ValueVector_00681a10() : mpBegin(0), mpEnd(0), mpCapacity(0) {}
     ValueVector_00681a10(const ValueVector_00681a10& other)
     {
         const int count = other.mpEnd - other.mpBegin;
@@ -2282,7 +2263,14 @@ struct ValueVector_00681a10 {
         int* const end = CopyValues_00681a10(other.mpBegin, other.mpEnd, mpBegin);
         mpEnd = end;
     }
-    ~ValueVector_00681a10();
+    ~ValueVector_00681a10() { if (mpBegin && mpBegin[-1]) operator delete[](mpBegin); }
+    void push_back(const unsigned int& value)
+    {
+        if (mpEnd < mpCapacity)
+            ::new ((void*)mpEnd++) unsigned int(value);
+        else
+            ((SpUIntVector*)this)->DoInsertValue((unsigned int*)mpEnd, value);
+    }
 };
 struct Values_00681a10 {
     int m00;   // +0x00
@@ -2293,6 +2281,7 @@ struct Values_00681a10 {
     ValueVector_00681a10 mSecond;   // +0x24
     ValueVector_00681a10 mThird;   // +0x38
     ValueVector_00681a10 mFourth;   // +0x4c
+    Values_00681a10() : m04(0), m08(0), m0C(0) {}
     Values_00681a10(const Values_00681a10& other);
 };
 // @ 0x00681a10
@@ -2302,7 +2291,6 @@ __declspec(noinline) Values_00681a10::Values_00681a10(const Values_00681a10& oth
 {
 }
 __forceinline ObjA_s0068_1f10::ObjA_s0068_1f10(const ObjA_s0068_1f10& x) { ((Values_00681a10*)this)->Values_00681a10::Values_00681a10(*(const Values_00681a10*)&x); }
-__forceinline void ObjACtorT::ctor(const void* src) { ((Values_00681a10*)this)->Values_00681a10::Values_00681a10(*(const Values_00681a10*)src); }
 
 // @ 0x00681b50
 __declspec(noinline) ObjB50& ObjB50::operator=(const ObjB50& x)
@@ -2958,119 +2946,98 @@ void MapY::InsertUnique(void* pairOut, const int* key, int)
 ObjY_s0068_2f40::ObjY_s0068_2f40(const ObjY_s0068_2f40& o)
 : mStr(o.mStr), m(o.m) {}
 
+// A vector of Settings_00681800 (its grow path is 0x00682f40).
+struct SettingsList_00681800 {
+    Settings_00681800* mpBegin;   // +0x00
+    Settings_00681800* mpEnd;   // +0x04
+    Settings_00681800* mpCapacity;   // +0x08
+    __forceinline void push_back(const Settings_00681800& value)
+    {
+        if (mpEnd < mpCapacity)
+            ::new ((void*)mpEnd++) Settings_00681800(value);
+        else
+            ((Vec1800*)this)->insert((Obj1800_s0068_2f40*)mpEnd, *(const Obj1800_s0068_2f40*)&value);
+    }
+};
+// Reads two lists, each a count and that many 32-bit values.
+static __forceinline void ReadValues(ValueVector_00681800& first, ValueVector_00681800& second, IRd* r)
+{
+    unsigned int count;
+    r->Read(&count, 4);
+    for (unsigned int i = 0; i < count; ++i) {
+        unsigned int value;
+        r->Read(&value, 4);
+        first.push_back(value);
+    }
+    r->Read(&count, 4);
+    for (unsigned int i = 0; i < count; ++i) {
+        unsigned int value;
+        r->Read(&value, 4);
+        second.push_back(value);
+    }
+}
+
 // @ 0x00683700
 void ObjLoaderT::LoadObjects(void* vec, IRd* r)
 {
-    void* self = this;
-    int count;
+    unsigned int count;
     r->Read(&count, 4);
-    for (int i = 0; i < count; ++i) {
-        Elem1800 elem;
-        ((Elem1800CtorT*)&elem)->ctor();
-        ((ReadStrKeyT*)self)->read(&elem.str0, r);
-        ((ReadStrKeyT*)self)->read(&elem.str1, r);
-        ((ReadStrKeyT*)self)->read(&elem.str2, r);
-        ((ReadStrKeyT*)self)->read(&elem.str3, r);
-        r->Read(&elem.u54, 4);
-        ReadInt32(r, &elem.i58, 1, 0);
-        ReadInt32(r, &elem.i5c, 1, 0);
-        ReadInt32(r, &elem.i60, 1, 0);
-        ((MapC0b*)self)->LoadEntries((ContC*)&elem.entries, (IRd12*)r);
-        int n;
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.vU32_0.mpEnd = v;
-            elem.vU32_0.mpEnd = (char*)elem.vU32_0.mpEnd + 4;
-        }
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.vU32_1.mpEnd = v;
-            elem.vU32_1.mpEnd = (char*)elem.vU32_1.mpEnd + 4;
-        }
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.vU32_2.mpEnd = v;
-            elem.vU32_2.mpEnd = (char*)elem.vU32_2.mpEnd + 4;
-        }
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.vU32_3.mpEnd = v;
-            elem.vU32_3.mpEnd = (char*)elem.vU32_3.mpEnd + 4;
-        }
+    for (unsigned int i = 0; i < count; ++i) {
+        Settings_00681800 settings;
+        ((MapC0b*)this)->ReadKey((S16*)&settings.m00, (IRd12*)r);
+        ((MapC0b*)this)->ReadKey((S16*)&settings.m14, (IRd12*)r);
+        ((MapC0b*)this)->ReadKey((S16*)&settings.m28, (IRd12*)r);
+        ((MapC0b*)this)->ReadKey((S16*)&settings.m3C, (IRd12*)r);
+        r->Read(&settings.m50, 4);
+        EA::IO::ReadInt32((EA::IO::IStream*)r, &settings.m5C, 1, 0);
+        EA::IO::ReadInt32((EA::IO::IStream*)r, &settings.m58, 1, 0);
+        EA::IO::ReadInt32((EA::IO::IStream*)r, &settings.m54, 1, 0);
+        ((MapC0b*)this)->LoadEntries((ContC*)&settings.mKeys, (IRd12*)r);
+        ReadValues(settings.mFirst, settings.mSecond, r);
+        ReadValues(settings.mThird, settings.mFourth, r);
+        ((SettingsList_00681800*)vec)->push_back(settings);
+    }
+}
 
-        // push_back into the destination vector<Obj1800>
-        {
-            Obj1800_s0068_2f40** v = (Obj1800_s0068_2f40**)vec;
-            Obj1800_s0068_2f40* end = v[1];
-            if (end < v[2]) {
-                v[1] = (Obj1800_s0068_2f40*)((char*)end + 0xc4);
-                if (end)
-                    ((Obj1800CtorT*)end)->ctor(&elem);
-            } else {
-                ((Vec1800*)vec)->insert(end, *(Obj1800_s0068_2f40*)&elem);
-            }
-        }
-        Elem1800TailDtor(&elem);
+// A vector of Values_00681a10 (its grow path is 0x006831f0).
+struct ValuesList_00681a10 {
+    Values_00681a10* mpBegin;   // +0x00
+    Values_00681a10* mpEnd;   // +0x04
+    Values_00681a10* mpCapacity;   // +0x08
+    __forceinline void push_back(const Values_00681a10& value)
+    {
+        if (mpEnd < mpCapacity)
+            ::new ((void*)mpEnd++) Values_00681a10(value);
+        else
+            ((port_006831f0::ElementVector*)this)->DoInsertValue((port_006831f0::Element*)mpEnd, *(const port_006831f0::Element*)&value);
+    }
+};
+// Reads a count and that many 32-bit values.
+static __forceinline void ReadValues(ValueVector_00681a10& values, IRd* r)
+{
+    unsigned int count;
+    r->Read(&count, 4);
+    for (unsigned int i = 0; i < count; ++i) {
+        unsigned int value;
+        r->Read(&value, 4);
+        values.push_back(value);
     }
 }
 
 // @ 0x00683ab0
 void ObjLoaderT::loadA(void* vec, IRd* r)
 {
-    int count;
+    ValuesList_00681a10* list = (ValuesList_00681a10*)vec;
+    unsigned int count;
     r->Read(&count, 4);
-    for (int i = 0; i < count; ++i) {
-        __declspec(align(4)) unsigned char elemBuf[0x60];
-        ObjA_s0068_2f40& elem = *(ObjA_s0068_2f40*)elemBuf;
-        // Zero the four 0x14-byte vector headers (begin/end/cap) before filling them.
-        elem.mF0.mpBegin = 0; elem.mF0.mpEnd = 0; elem.mF0.mpCap = 0;
-        elem.mF1.mpBegin = 0; elem.mF1.mpEnd = 0; elem.mF1.mpCap = 0;
-        elem.mF2.mpBegin = 0; elem.mF2.mpEnd = 0; elem.mF2.mpCap = 0;
-        elem.mF3.mpBegin = 0; elem.mF3.mpEnd = 0; elem.mF3.mpCap = 0;
-
-        uint32_t scratch = 0;
-        r->Read(&elem.m0.w[1], 4);
-        r->Read(&elem.m0.w[3], 4);
-        r->Read(&elem.mF0.mpBegin, 4);
-        r->Read(&scratch, 4);
-        (void)scratch;
-
-        int n;
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.mF1.mpEnd = v;
-            elem.mF1.mpEnd = (char*)elem.mF1.mpEnd + 4;
-        }
-        r->Read(&n, 4);
-        for (int j = 0; j < n; ++j) {
-            uint32_t v;
-            r->Read(&v, 4);
-            *(uint32_t*)elem.mF2.mpEnd = v;
-            elem.mF2.mpEnd = (char*)elem.mF2.mpEnd + 4;
-        }
-
-        // push_back into the destination vector<ObjA>
-        {
-            ObjA_s0068_2f40** v = (ObjA_s0068_2f40**)vec;
-            ObjA_s0068_2f40* end = v[1];
-            if (end < v[2]) {
-                v[1] = (ObjA_s0068_2f40*)((char*)end + 0x60);
-                if (end)
-                    ((ObjACtorT*)end)->ctor(&elem);
-            } else {
-                ((VecA*)vec)->insert(end, elem);
-            }
-        }
+    for (unsigned int i = 0; i < count; ++i) {
+        Values_00681a10 values;
+        r->Read(&values.m00, 4);
+        r->Read(&values.m08, 4);
+        r->Read(&values.m0C, 4);
+        ReadValues(values.mFirst, r);
+        ReadValues(values.mThird, r);
+        list->push_back(values);
     }
 }
 

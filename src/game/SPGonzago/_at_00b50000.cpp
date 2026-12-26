@@ -255,21 +255,22 @@ struct InvokeFlagResult {
 };
 extern "C" char g_14613c0[];
 struct Obj507D0 { InvokeFlagResult F(unsigned key, Obj507D0Src* src); }; // 0x00b507d0
-struct SweptSphere {
-    Vec4  mStart;    // +0x00
-    Vec4  mEnd;      // +0x10
-    float mExtra0;   // +0x20
-    float mExtra1;   // +0x24
-    float mUnused0;  // +0x28
-    float mUnused1;  // +0x2c
-    float mRadius;   // +0x30
-    float mParam;    // +0x34
+// An end point of a swept sphere: 16-byte aligned, copied by component.
+struct __declspec(align(16)) SweptPoint {
+    float x, y, z, w;
+    SweptPoint() {}
+    SweptPoint(const SweptPoint& o) { x = o.x; y = o.y; z = o.z; w = o.w; }
+    SweptPoint& operator=(const SweptPoint& o) { x = o.x; y = o.y; z = o.z; w = o.w; return *this; }
 };
-struct SweptSphereOut {
-    Vec4  mStart;    // +0x00
-    Vec4  mEnd;      // +0x10
-    float mExtra0;   // +0x20
-    float mExtra1;   // +0x24
+struct SweptSegment {
+    SweptPoint mStart;   // +0x00
+    SweptPoint mEnd;     // +0x10
+    int        mExtra0;  // +0x20
+    int        mExtra1;  // +0x24
+};
+struct SweptSphere : SweptSegment {
+    float mRadius;       // +0x30
+    float mParam;        // +0x34
 };
 struct IHitInvoke {
 virtual void h0();
@@ -281,7 +282,7 @@ virtual void h5();
 virtual void h6();
 virtual void h7();
     virtual void h8();
-    virtual void Invoke(SweptSphereOut* out, unsigned id, char one, float param, unsigned extra);  // +0x24
+    virtual void Invoke(SweptSegment* out, unsigned id, InvokeFlagResult one, float param, unsigned extra);  // +0x24
 };
 struct Obj50820 {
     void F(const SweptSphere* in, unsigned id, unsigned extra);
@@ -2437,31 +2438,39 @@ InvokeFlagResult __thiscall Obj507D0::F(unsigned key, Obj507D0Src* src)
     return InvokeFlagResult(t.flag);
 }
 
+static __forceinline float DistanceFromCentre(const SweptPoint& p) { return sqrtf(p.x * p.x + (p.y * p.y + p.z * p.z)); }
+static __forceinline SweptPoint Scaled(const SweptPoint& p, float s)
+{
+    SweptPoint r;
+    r.x = p.x * s;
+    r.y = p.y * s;
+    r.z = p.z * s;
+    r.w = p.w * s;
+    return r;
+}
+static __forceinline void Rescale(SweptPoint& p, float s) { p = Scaled(p, s); }
+static __forceinline void Scale(SweptPoint& p, float s) { p.x *= s; p.y *= s; p.z *= s; p.w *= s; }
+
 // @ 0x00b50820
 void __thiscall Obj50820::F(const SweptSphere* in, unsigned id, unsigned extra)
 {
-    SweptSphereOut out;
-    out.mExtra0 = in->mExtra0;
-    out.mExtra1 = in->mExtra1;
-    float lenA = sqrtf(in->mStart.z * in->mStart.z + in->mStart.y * in->mStart.y
-                     + in->mStart.x * in->mStart.x);
-    float invA = kOne / lenA;
-    float scaleA = lenA - in->mRadius;
-    float lenB = sqrtf(in->mEnd.y * in->mEnd.y + in->mEnd.z * in->mEnd.z
-                     + in->mEnd.x * in->mEnd.x);
-    float invB = kOne / lenB;
-    float scaleB = lenB - in->mRadius;
+    // Move both end points towards the planet's centre by the sphere's radius.
+    SweptSegment out(*in);
 
-    out.mStart.x = (in->mStart.x * invA) * scaleA;
-    out.mStart.y = (in->mStart.y * invA) * scaleA;
-    out.mStart.z = (in->mStart.z * invA) * scaleA;
-    out.mStart.w = (in->mStart.w * invA) * scaleA;
-    out.mEnd.x = (in->mEnd.x * invB) * scaleB;
-    out.mEnd.y = (in->mEnd.y * invB) * scaleB;
-    out.mEnd.z = (in->mEnd.z * invB) * scaleB;
-    out.mEnd.w = (in->mEnd.w * invB) * scaleB;
+    float startDistance = DistanceFromCentre(out.mStart);
+    SweptPoint start(out.mStart);
+    Rescale(start, 1.0f / startDistance);
+    out.mStart = start;
+    Scale(out.mStart, startDistance - in->mRadius);
 
-    ((IHitInvoke*)this)->Invoke(&out, id, 1, in->mParam, extra);
+    float endDistance = DistanceFromCentre(out.mEnd);
+    SweptPoint direction(out.mEnd);
+    Rescale(direction, 1.0f / endDistance);
+    SweptPoint end(direction);
+    Scale(end, endDistance - in->mRadius);
+    out.mEnd = end;
+
+    ((IHitInvoke*)this)->Invoke(&out, id, InvokeFlagResult(1), in->mParam, extra);
 }
 
 // @ 0x00b509b0

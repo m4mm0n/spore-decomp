@@ -1464,10 +1464,11 @@ void FUN_00e84150(u8* param_1, i32 param_2, u16* param_3)
 }
 
 // @ 0x00e84470
-void FUN_00e84470()
+// Is the game's language French?
+u8 FUN_00e84470()
 {
     void* mgr = StatusDisplay();
-    FUN_006ab760(((void* (__thiscall*)(void*))VT(mgr)[0x14 / 4])(mgr), (const u16*)L"fr-fr");
+    return FUN_006ab760(((void* (__thiscall*)(void*))VT(mgr)[0x14 / 4])(mgr), (const u16*)L"fr-fr");
 }
 
 // @ 0x00e84490

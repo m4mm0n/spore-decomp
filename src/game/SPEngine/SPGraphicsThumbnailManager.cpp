@@ -6156,9 +6156,105 @@ void TerrainMgr::Teardown()
 void partial_007b9f30(void)
 {}
 
+// The thumbnail manager's planet picture: the request, the picture's settings and the job that renders it.
+struct PlanetCaptureRequest_007ba0b0 {
+    char          pad00[8];
+    float         mRadius;                     // +0x08
+    int           mSize;                       // +0x0c
+    IRefObj*      mModelWorld;                 // +0x10
+    cAtomicRefObject* mTexture;                // +0x14
+    eastl::string8 mName;                      // +0x18
+    int           mPriority;                   // +0x28
+};
+struct PlanetCaptureOutput_007ba0b0 : ThumbnailOutputCount_007b7530, IThumbnailOutput_007b7530 {
+    void*         mTexture;                    // +0x08
+    float         mRadius;                     // +0x0c
+    IRefObj*      mModelWorld;                 // +0x10
+    int           mSize;                       // +0x14
+    eastl::string8 mName;                      // +0x18
+    static void Empty(eastl::string8& s) { s.mpBegin = (char*)gEmptyString16; s.mpEnd = (char*)gEmptyString16; s.mpCapacity = (char*)gEmptyString16 + 1; }
+    PlanetCaptureOutput_007ba0b0() : mTexture(0), mModelWorld(0) { Empty(mName); }
+    void SetModelWorld(IRefObj* world)
+    {
+        IRefObj* const old = mModelWorld;
+        if (world != old) {
+            if (world)
+                world->AddRef();
+            mModelWorld = world;
+            if (old)
+                old->Release();
+        }
+    }
+    void SetName(const eastl::string8& name)
+    {
+        if (&name != &mName)
+            mName.assign(name.mpBegin, name.mpEnd);
+    }
+    virtual void Slot0();
+    virtual void AddRef();
+    virtual void Release();
+};
+struct PlanetCaptureJob_007ba0b0 : IJobBase, CVSBase {
+    bool          mInitialized;                // +0x0c
+    SP::cViewer*  mViewer;                     // +0x10
+    PlanetCaptureOutput_007ba0b0* mOutput;     // +0x14
+    IRefObj*      mCallback;                   // +0x18
+    PlanetCaptureJob_007ba0b0() : mInitialized(false), mViewer(0), mOutput(0), mCallback(0) {}
+    virtual int AddRef();
+    virtual int Release();
+    virtual void v2();
+    virtual void v3();
+    virtual int GetId();
+    virtual void cv0();
+};
+struct ThumbnailCaptureOwner_007ba0b0 {        // the part of SP::cThumbnailManager this needs
+    char          pad00[0x10];
+    void*         mRaster;                     // +0x10
+    RenderTargetID_007b7530 mTarget;           // +0x14
+    char          pad1c[0x10b4 - 0x1c];
+    RenderTargetManager_007b7530* mTargets;    // +0x10b4
+    void StartCapture(const PlanetCaptureRequest_007ba0b0* request, int size);   // 0x007ba0b0
+};
 // @ 0x007ba0b0
-void partial_007ba0b0(void)
-{}
+void ThumbnailCaptureOwner_007ba0b0::StartCapture(const PlanetCaptureRequest_007ba0b0* request, int size)
+{
+    SmartP<PlanetCaptureJob_007ba0b0> job(new ("Graphics", 0, 0, 0, 0) PlanetCaptureJob_007ba0b0);
+    RenderTargetID_007b7530 id;
+    mTarget = *mTargets->Create(&id, size, size, 0x15, 0, -1, 0);
+    mTargets->SetName(mTarget, "ThumbnailRTT");
+    mRaster = mTargets->GetRaster(mTarget);
+
+    SmartP<PlanetCaptureOutput_007ba0b0> output(new ("Graphics", 0, 0, 0, 0) PlanetCaptureOutput_007ba0b0);
+    output->SetModelWorld(request->mModelWorld);
+    output->mRadius = request->mRadius;
+    cAtomicRefPtr& texture = *(cAtomicRefPtr*)&output->mTexture;
+    texture = request->mTexture;
+    output->mSize = request->mSize;
+    output->SetName(request->mName);
+    ((cPlanetCapture*)job.p)->Setup((CaptureCam*)output.p);
+
+    MsgBuf mb;
+    mb.a = 1;
+    mb.b = 0;
+    mb.flag = 1;
+    mb.d = 0;
+    mb.e = 0;
+    mb.tag = 0;
+    mb.msg = 0;
+    mb.g = 0;
+    mb.h = 0;
+    mb.i = 0;
+    mb.j = 0;
+    {
+        SmartP<TimelineMessage_007b7530> message(new ("Graphics", 0, 0, 0, 0) TimelineMessage_007b7530);
+        message->SetJob((TimelineJob_007b7530*)job.p);
+        message->SetPriority(request->mPriority);
+        mb.flag = 0;
+        mb.msg = (JobMsg*)message.p;
+        mb.tag = 0x5fc2c38;
+        GetSink()->Post(job->GetId(), 0, &mb);
+    }
+}
 
 namespace SP {
 // A post filter, allocated through 0x00f473a0 and constructed in place (0x007b8550). Retail inlines this at each of

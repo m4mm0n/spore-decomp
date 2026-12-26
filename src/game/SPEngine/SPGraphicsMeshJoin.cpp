@@ -4532,53 +4532,77 @@ FourVecs_s738e50& FourVecs_s738e50::operator=(const FourVecs_s738e50& x)
 extern "C" const int g_140d4fc[]; // selector id table used by NormalizeGroup (0x0140d4fc)
 extern "C" const int g_140d518[]; // selector kind table used by NormalizeGroup (0x0140d518)
 
+static __forceinline SP::cMDFormatEntry* CopyFormatEntries(SP::cMDFormatEntry* first, SP::cMDFormatEntry* last, SP::cMDFormatEntry* dest)
+{
+    for (; first != last; ++first, ++dest)
+        *dest = *first;
+    return dest;
+}
+static __forceinline void EraseFormatEntry(eastl::fixed_vector<SP::cMDFormatEntry, 6, 1>& format, SP::cMDFormatEntry* position)
+{
+    if (position + 1 < format.mpEnd)
+        CopyFormatEntries(position + 1, format.mpEnd, position);
+    --format.mpEnd;
+}
+static __forceinline cSPVector3 NormalizeSafe(const cSPVector3& v)
+{
+    float inv = 1.0f / sqrtf(v.x * v.x + v.y * v.y + v.z * v.z + 1e-08f);
+    cSPVector3 r(v);
+    r.x *= inv;
+    r.y *= inv;
+    r.z *= inv;
+    return r;
+}
+static __forceinline void NormalizeArray(SP::cEltArrayRef& elts)
+{
+    for (unsigned i = 0, n = elts.mNumElts; i < n; ++i)
+        SP::EltAt<cSPVector3>(elts, i) = NormalizeSafe(SP::EltAt<cSPVector3>(elts, i));
+}
+
 // @ 0x00738E90
 void NormalizeGroup(void* param_1, void* param_2, void* param_3, GroupIn_s38e90* param_4)
 {
+    SP::cMeshData* mesh = (SP::cMeshData*)param_4;
     int sel[7];
-    SelectStreams(param_3, 7, &sel[0], g_140d4fc, 0, g_140d518, 0);
+    SelectStreams(param_3, 7, sel, g_140d4fc, 0, g_140d518, 0);
 
-    GroupIn_s38e90* g = param_4;
+    eastl::vector<SP::cMDElementArray, eastl::sp_vector_allocator>& arrays = mesh->mEltArrays;
+    if (arrays.mpBegin == arrays.mpEnd) {
+        VecAssign735dd0(&arrays, 0, &((SP::cMeshData*)param_3)->mEltArrays);
+        VecAssign738d10(&mesh->mSections, 0, &((SP::cMeshData*)param_3)->mSections);
+        VecAssign715120(&mesh->mPrimitives, 0, &((SP::cMeshData*)param_3)->mPrimitives);
+        VecAssign735260(&mesh->mAttachments, 0, &((SP::cMeshData*)param_3)->mAttachments);
 
-    if (g->begin08 == g->end0c) {
-        VecAssign735dd0((char*)g + 8, 0, (char*)param_3 + 8);
-        VecAssign738d10((char*)g + 0x1c, 0, (char*)param_3 + 0x1c);
-        VecAssign715120((char*)g + 0x30, 0, (char*)param_3 + 0x30);
-        VecAssign735260((char*)g + 0x44, 0, (char*)param_3 + 0x44);
-
-        void*  entriesV = g->begin08;
-        int*   entries  = (int*)entriesV;
-        const int count = (int)(((char*)g->listsEnd - (char*)g->lists) / 0x8c);
-        for (int li = 0; li < count; ++li) {
-            IndexList_s38e90* list = (IndexList_s38e90*)((char*)g->lists + li * 0x8c);
-            int* p = list->begin;
-            while (p != list->end) {
-                const int type = entries[*(short*)p * 8];
-                if (type == 0xb || type == 0xc || type == 0xd ||
-                    type == 0xe || type == 0x10 || type == 0x11) {
-                    for (int* q = p + 1; q != list->end; ++q)
-                        q[-1] = q[0];
-                    list->end = (int*)((char*)list->end - 4);
-                } else {
-                    ++p;
-                }
+        // Drop the merged source streams from every section's format.
+        const eastl::vector<SP::cMDSection, eastl::sp_vector_allocator>& sections = mesh->mSections;
+        for (int s = 0, count = sections.mpEnd - sections.mpBegin; s < count; ++s) {
+            SP::cMDSection& section = mesh->mSections.mpBegin[s];
+            for (SP::cMDFormatEntry* it = section.mFormat.mpBegin; it != section.mFormat.mpEnd;) {
+                int semantic = arrays.mpBegin[it->mElts].mSemantic;
+                if (semantic == 0xb || semantic == 0xc || semantic == 0xd ||
+                    semantic == 0xe || semantic == 0x10 || semantic == 0x11)
+                    EraseFormatEntry(section.mFormat, it);
+                else
+                    ++it;
             }
         }
 
         if (sel[3] >= 0 && sel[0] >= 0)
-            ClearStream((char*)entriesV + sel[0] * 0x20 + 0x10);
+            ClearStream(&arrays.mpBegin[sel[0]].mArray);
         if (sel[4] >= 0 && sel[1] >= 0)
-            ClearStream((char*)entriesV + sel[1] * 0x20 + 0x10);
+            ClearStream(&arrays.mpBegin[sel[1]].mArray);
         if (sel[5] >= 0 && sel[2] >= 0)
-            ClearStream((char*)entriesV + sel[2] * 0x20 + 0x10);
+            ClearStream(&arrays.mpBegin[sel[2]].mArray);
     }
 
-    MergeGroup(param_3, g, sel[0], sel[6], sel[3], 0xc, param_2, param_1);
-    MergeGroup(param_3, g, sel[1], sel[6], sel[4], 0xd, param_2, param_1);
-    MergeGroup(param_3, g, sel[2], sel[6], sel[5], 0xe, param_2, param_1);
+    MergeGroup(param_3, mesh, sel[0], sel[6], sel[3], 0xc, param_2, param_1);
+    MergeGroup(param_3, mesh, sel[1], sel[6], sel[4], 0xd, param_2, param_1);
+    MergeGroup(param_3, mesh, sel[2], sel[6], sel[5], 0xe, param_2, param_1);
 
-    NormalizeStream_s38e90((char*)g->begin08 + 0x10, sel[1]);
-    NormalizeStream_s38e90((char*)g->begin08 + 0x10, sel[2]);
+    if (sel[1] >= 0)
+        NormalizeArray(arrays.mpBegin[sel[1]].mArray);
+    if (sel[2] >= 0)
+        NormalizeArray(arrays.mpBegin[sel[2]].mArray);
 }
 
 // @ 0x007391F0
