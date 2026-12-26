@@ -54,8 +54,8 @@ struct DragEvent {
   void* p;              // +0x1c
 };
 struct CursorWindow {
-  virtual void v0();
-  virtual void v1();
+  virtual void AddRef();
+  virtual void Release();
   virtual void v2();
   virtual void v3();
   virtual void v4();
@@ -106,6 +106,7 @@ struct DragDropCaptureWin {
   void Transition(int ev, DragCallback* cb);
   bool OnEvent(void* window, const DragMessage* message);   // 0x008042f0
   void Dispose(bool accepted);                              // 0x00803bd0
+  void Sub8038d0(int event);                                // 0x008038d0
   void Sub803e60();                                         // 0x00803e60
 };
 // ---- items of slice s00802a30 end
@@ -219,6 +220,111 @@ void DragDropCaptureWin::Transition(int ev, DragCallback* cb)
       if (cb->active)
         cb->fn(cb->ctx, &e);
       return;
+  }
+}
+
+struct RefCounted_s00803bd0 {
+  virtual void AddRef();
+  virtual void Release();
+};
+struct UIManager_s00803bd0 {
+  virtual void v00();
+  virtual int  GetMouseWindow();                    // +0x04
+  virtual void v08(); virtual void v0c(); virtual void v10(); virtual void v14(); virtual void v18(); virtual void v1c();
+  virtual void v20(); virtual void v24(); virtual void v28(); virtual void v2c(); virtual void v30(); virtual void v34();
+  virtual void v38(); virtual void v3c(); virtual void v40(); virtual void v44(); virtual void v48();
+  virtual void SetMouseWindow(int which, int window);   // +0x4c
+  virtual void v50(); virtual void v54(); virtual void v58();
+  virtual void ReleaseFocus(int which, void* window);   // +0x5c
+};
+struct ParentWindow_s00803bd0 {
+  virtual void v00(); virtual void v04(); virtual void v08(); virtual void v0c();
+  virtual ParentWindow_s00803bd0* GetParent();      // +0x10
+  virtual void v14(); virtual void v18(); virtual void v1c(); virtual void v20(); virtual void v24(); virtual void v28(); virtual void v2c();
+  virtual void v30(); virtual void v34(); virtual void v38(); virtual void v3c(); virtual void v40(); virtual void v44(); virtual void v48();
+  virtual void v4c(); virtual void v50(); virtual void v54(); virtual void v58(); virtual void v5c(); virtual void v60(); virtual void v64();
+  virtual void v68(); virtual void v6c(); virtual void v70(); virtual void v74(); virtual void v78(); virtual void v7c(); virtual void v80();
+  virtual void v84(); virtual void v88(); virtual void v8c(); virtual void v90(); virtual void v94(); virtual void v98(); virtual void v9c();
+  virtual void va0(); virtual void va4(); virtual void va8(); virtual void vac(); virtual void vb0(); virtual void vb4(); virtual void vb8();
+  virtual void vbc(); virtual void vc0(); virtual void vc4(); virtual void vc8(); virtual void vcc(); virtual void vd0(); virtual void vd4();
+  virtual void vd8(); virtual void vdc();
+  virtual void RemoveChild(void* window);           // +0xe0
+};
+struct MessageServer_s00803bd0 {
+  virtual void v00(); virtual void v04(); virtual void v08(); virtual void v0c(); virtual void v10();
+  virtual void Send(uint32_t type, void* message, void* handler);   // +0x14
+};
+struct UIWindowInterface;
+namespace EA { namespace Messaging { class Server; Server* GetServer(); } }   // 0x00883860
+extern "C" void RemoveWindowCallback(UIWindowInterface* window, int callback) throw(...);     // 0x00807590
+void UpdateMouseFocus(int force);                                   // 0x00804f50
+extern "C" int __fastcall FUN_00803b70(char* self, int edx_unused, int a4);
+typedef DragCallback& (__thiscall *AssignCallback_fn)(DragCallback* self, const DragCallback* other);   // how 0x00803b70 is called
+
+// a counted reference held while the callback runs
+template <class T> struct Ref_s00803bd0 {
+  T* mp;
+  Ref_s00803bd0(T* p) : mp(p) { if (mp) mp->AddRef(); }
+  ~Ref_s00803bd0() { if (mp) mp->Release(); }
+  __forceinline void Reset() { T* const old = mp; if (old) { mp = 0; old->Release(); } }
+};
+struct DragCallbackValue_s00803bd0 : DragCallback {
+  __forceinline DragCallbackValue_s00803bd0() { mpField0 = 0; mpRef = 0; fn = 0; ctx = 0; b10 = true; active = false; }
+};
+struct DragCallbackHolder_s00803bd0 {
+  void* mpField0;
+  Ref_s00803bd0<RefCounted_s00803bd0> mRef;
+  DragCallbackFn mFunction;
+  void* mContext;
+  bool mFlag10;
+  bool mActive;
+  __forceinline DragCallbackHolder_s00803bd0(const DragCallback& other)
+      : mpField0(other.mpField0), mRef((RefCounted_s00803bd0*)other.mpRef), mFunction(other.fn), mContext(other.ctx), mFlag10(other.b10), mActive(other.active) {}
+};
+
+// @ 0x00803bd0
+void DragDropCaptureWin::Dispose(bool accepted)
+{
+  if (a.fn) {
+    if (accepted)
+      Sub8038d0(0x7be2447);
+    Transition(0x7be2446, &b);
+    Transition(0x7be2446, &a);
+  }
+
+  if (win) {
+    Ref_s00803bd0<CursorWindow> window(win);
+    ((Ref_s00803bd0<CursorWindow>&)win).Reset();
+    RemoveWindowCallback((UIWindowInterface*)window.mp, (int)&FUN_00803710);
+    UIManager_s00803bd0* const manager = (UIManager_s00803bd0*)GetManager_00957f30();
+    if (manager) {
+      manager->ReleaseFocus(1, window.mp);
+      manager->ReleaseFocus(0, window.mp);
+      ParentWindow_s00803bd0* const child = (ParentWindow_s00803bd0*)window.mp;
+      if (child->GetParent())
+        child->GetParent()->RemoveChild(window.mp);
+      UpdateMouseFocus(1);
+      manager->SetMouseWindow(0, manager->GetMouseWindow());
+    }
+  }
+
+  if (a.fn) {
+    Ref_s00803bd0<RefCounted_s00803bd0> object((RefCounted_s00803bd0*)p);
+    DragCallbackHolder_s00803bd0 callback(a);
+    DragEvent e;
+    e.type = 0x7be2441;
+    e.x = 0.0f;
+    e.y = 0.0f;
+    e.id = 0;
+    e.z0 = 0;
+    e.cursor = 0;
+    e.p = object.mp;
+    e.cb = &a;
+    ((Ref_s00803bd0<RefCounted_s00803bd0>&)p).Reset();
+    ((AssignCallback_fn)&FUN_00803b70)(&a, &DragCallbackValue_s00803bd0());
+    ((AssignCallback_fn)&FUN_00803b70)(&b, &DragCallbackValue_s00803bd0());
+    callback.mFunction(callback.mContext, &e);
+    ((MessageServer_s00803bd0*)EA::Messaging::GetServer())->Send(e.type, &e, 0);
   }
 }
 
