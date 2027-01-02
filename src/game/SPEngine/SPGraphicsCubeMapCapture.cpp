@@ -53,6 +53,7 @@ static inline Vector3 NormalizeSafe(const Vector3& v)
 static inline Vector3 Neg(const Vector3& v) { return V3(-v.x, -v.y, -v.z); }
 struct Xform { float m[4][4]; };
 void* operator new(size_t, const char* pName, int flags, unsigned debugFlags, const char* pFile, int line);        // EA 6-arg new (0x00f473a0)
+void operator delete(void* p, const char* pName, int flags, unsigned debugFlags, const char* pFile, int line);     // 0x00f47380
 struct Handle {                  // {object, id} pair returned by the device; default is {-1,-1}
     void* p; int id;
     Handle() : p((void*)-1), id(-1) {}
@@ -65,47 +66,41 @@ template <class T>
 struct Ref {
     T* mp;
     Ref(T* p) : mp(p) { if (mp) mp->AddRef(); }
-    ~Ref() { if (mp) mp->Release(); }
+    ~Ref() { T* const p = mp; if (p) p->Release(); }
     T* get() const { return mp; }
     T* operator->() const { return mp; }
 };
 struct cVertexLayout : cGfxObject {                                       // 0x20 bytes
-    char pad[0x18];
+    char pad[0x1c];
     cVertexLayout();                                                      // 0x00760c00
     void AddElement(uint32_t a, uint32_t type, uint32_t c);               // 0x00760fd0
 };
-struct cRenderStateA : cGfxObject { char pad[0x18]; cRenderStateA(); };   // 0x20 bytes (ctor 0x00760c00 shared shape)
-struct cRenderStateB : cGfxObject { char pad[0x18]; cRenderStateB(); };
 struct cPipeline : cGfxObject {                                           // 0x140 bytes
-    char pad[0x138];
+    char pad[0x13c];
     cPipeline();                                                          // 0x0076b350
-    void Init(Handle* h, cVertexLayout* layout, cRenderStateA* a, cRenderStateB* b,
+    void Init(Handle* h, cVertexLayout* low, cVertexLayout* middle, cVertexLayout* high,
               int a0, int a1, int a2, int a3, int a4, int a5, int a6);    // 0x0076b460
 };
-struct cBehaviorMessage {
-    virtual ~cBehaviorMessage();
+template <int N> struct cMessageSlots {
+    uint32_t mSlots[N][2];          // +0x08 one value per 8-byte slot
+    uint32_t mnMessage;             // after the slots
+    uint32_t mnPad;
+    void Set(int slot, uint32_t value) { mSlots[slot][0] = value; }
+    cMessageSlots() : mnMessage(0) {}
+};
+struct cAtomicCount {
+    volatile long mValue;
+    cAtomicCount() { SetValue(0); }
+    long SetValue(long value) { return _InterlockedExchange(&mValue, value); }
+};
+struct cMessageBase {
+    virtual ~cMessageBase();
     virtual int AddRef();
     virtual int Release();
-    long mnRefCount;                // +0x04
-    int mFace;                      // +0x08
-    int pad0c;
-    int mHandleId;                  // +0x10
-    int pad14;
-    void* mHandlePtr;               // +0x18
-    int pad1c;
-    int mParamA;                    // +0x20  (arg 9)
-    int pad24;
-    int mSelf;                      // +0x28  (arg 1)
-    int pad2c;
-    int mParamC;                    // +0x30  (arg 11)
-    int pad34;
-    void* mRaster;                  // +0x38
-    int pad3c;
-    cPipeline* mPipeline;           // +0x40
-    int pad44;
-    int mZero48;                    // +0x48
-    int pad4c;
-    cBehaviorMessage() : mZero48(0) { _InterlockedExchange(&mnRefCount, 0); }
+    cAtomicCount mnRefCount;    // +0x04
+    cMessageBase() {}
+};
+struct cBehaviorMessage : cMessageSlots<8>, cMessageBase {
 };
 struct cCaptureMessage : cBehaviorMessage {                               // vtable 0x01452a38
     virtual ~cCaptureMessage();
@@ -155,34 +150,7 @@ struct IGraphicsDevice {                              // FUN_0067dda0
     virtual void SetTargetName(unsigned a, unsigned b, const char* name);   // +0x48 (slot 18)
 };
 struct RenderQueueEntry { unsigned a; unsigned kind; unsigned c; };
-struct MsgBase {                                      // vtbl_UI::BehaviorMessage (0x013eb90c)
-    virtual void s0();
-    virtual int AddRef();                             // +4
-    virtual int Release();                            // +8
-    long mRefCount;
-    MsgBase() { _InterlockedExchange(&mRefCount, 0); }
-};
-struct CaptureMsgA : MsgBase {                        // 0x18 bytes
-    unsigned mTarget;                                 // +8
-    unsigned pad_c;
-    unsigned mZero;                                   // +0x10
-    unsigned pad_14;
-    CaptureMsgA() { mZero = 0; }
-};
 struct CaptureCommand;                                // 0x24 bytes (0x0076b660 / 0x0076b720)
-struct CaptureMsgB : MsgBase {                        // 0x30 bytes
-    unsigned mFace;                                   // +8
-    unsigned pad_c;
-    unsigned mHandleB;                                // +0x10
-    unsigned pad_14;
-    unsigned mHandleA;                                // +0x18
-    unsigned pad_1c;
-    CaptureCommand* mCommand;                         // +0x20
-    unsigned pad_24;
-    unsigned mZero;                                   // +0x28
-    unsigned pad_2c;
-    CaptureMsgB() { mZero = 0; }
-};
 struct RefCountedAt8_s760ea0;
 struct BObjFns {                            // 0x20 bytes (ctor 0x00760c00)
     BObjFns();                              // 0x00760c00
@@ -194,6 +162,7 @@ struct CaptureCommand {                               // ctor 0x0076b660 (D660)
     CaptureCommand();                                 // 0x0076b660
     virtual int AddRef();                             // +0
     virtual int Release();                            // +4
+    char pad[0x20];
     void Init(unsigned face, unsigned target, TargetHandle* handle, BObjFns* fx,
               int arg8);                              // 0x0076b720 (Ctor76b720)
 };
@@ -202,9 +171,9 @@ struct QueueItem {                                    // command record (0x2c by
     unsigned mZero4;                                  // +4
     unsigned char mFlag;                              // +8
     unsigned mTypeId;                                 // +0xc
-    CaptureMsgA* mMsgA;                               // +0x10
+    cMessageBase* mMsgA;                              // +0x10
     unsigned mId2;                                    // +0x14
-    CaptureMsgB* mMsgB;                               // +0x18
+    cMessageBase* mMsgB;                              // +0x18
     unsigned mTarget;                                 // +0x1c
     unsigned mZero20, mZero24, mZero28;
 };
@@ -222,12 +191,6 @@ struct cViewer_s006e_4210 {                                      // stack object
     { return (float*)((cViewer*)this)->UpdateTransforms((float*)p); }
 };
 __declspec(noinline) Matrix44& Matrix44Multiply(Matrix44& out, const Matrix44& lhs, const Matrix44& rhs);   // 0x006e3f70 (cdecl, returns out)
-template <class T> struct Ref_s006e_4210 {                       // intrusive smart pointer (AddRef on construct)
-    T* p;
-    explicit Ref_s006e_4210(T* q) : p(q) { if (p) p->AddRef(); }
-    ~Ref_s006e_4210() { if (p) p->Release(); }
-    T* operator->() const { return p; }
-};
 namespace SP {
 void CaptureCubeMap(int* pOut, float* pPosition, float* pRotation,
                     unsigned short size, int arg5, int arg6, bool flip, int arg8);  // namespace SP
@@ -372,118 +335,153 @@ __declspec(noinline) cViewer* cViewer::UpdateTransforms(float* p)
     return this;
 }
 
+typedef cSPVector3 Vec3;
+static __forceinline Vec3 operator+(const Vec3& a, const Vec3& b) { return Vec3(a.x + b.x, a.y + b.y, a.z + b.z); }
+static __forceinline Vec3 operator*(const Vec3& a, const float& s) { return Vec3(a.x * s, a.y * s, a.z * s); }
+static __forceinline Vec3 operator-(const Vec3& v) { return Vec3(-v.x, -v.y, -v.z); }
+static __forceinline bool SameDirection(const Vec3& a, const Vec3& b) { const float x = a.x; const float y = a.y; return x == b.x && y == b.y && a.z == b.z; }
+static __forceinline bool IsDirection(Vec3 a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+static __forceinline void Negate(Vec3& v) { v.x = -v.x; v.y = -v.y; v.z = -v.z; }
+static __forceinline Vec3& operator+=(Vec3& a, const Vec3& b) { a.x += b.x; a.y += b.y; a.z += b.z; return a; }
+static __forceinline Vec3 Cross(const Vec3& a, const Vec3& b) { return Vec3(a.y * b.z - a.z * b.y, b.x * a.z - b.z * a.x, b.y * a.x - b.x * a.y); }
+static __forceinline float Length(Vec3 v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
+static __forceinline float SquaredLength(const Vec3& v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
+static __forceinline Vec3 Normalize(Vec3 v) { const float length = sqrtf(SquaredLength(v) + 1e-8f); const float s = 1.0f / length; return Vec3(v.x * s, v.y * s, v.z * s); }
+static __forceinline Vec3 NormalizeCopy(Vec3 v) { const float s = 1.0f / sqrtf(SquaredLength(v) + 1e-8f); v.x *= s; v.y *= s; v.z *= s; return v; }
+struct __declspec(align(16)) AxisRow { float x, y, z; AxisRow() {} AxisRow(const Vec3& v) : x(v.x), y(v.y), z(v.z) {} };
+struct CameraMatrix {
+    AxisRow x, y, z, w;
+    CameraMatrix(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) : x(a), y(b), z(c), w(d) {}
+};
+
 // @ 0x006e3100
-void CaptureSceneViews(int self, SP::cViewer** cameras, float radius, float px, float py, float pz, uint16_t size, char flip, int p9, int p10, int p11)
+// Draws the scene around a point into the six faces of a cube map: one camera and one message for each face.
+void CaptureSceneViews(int self, SP::cViewer** cameras, float radius, cSPVector3 center, uint16_t size, char flip, int p9, int p10, int p11)
 {
-    IGfxService* service = Renderer_0067dd50();
-    IGfxDevice* device = GraphicsSystem_0067dda0();
+    IRenderQueue* const service = (IRenderQueue*)Renderer_0067dd50();
+    IGraphicsDevice* const device = (IGraphicsDevice*)GraphicsSystem_0067dda0();
 
-    Handle created;
-    Handle target;
-    target = *device->CreateTarget(&created, size, size, 0x16, 1, -1, 0);
-    device->SetName(target, "CubemapCapture");
-    Surface* surface = device->Lookup(target);
-    void* raster = SP_CreateRaster(size, size, 1, 2, 0x4b);
+    TargetHandle target;
+    target.a = (unsigned)-1;
+    target.b = (unsigned)-1;
+    TargetHandle created;
+    const TargetHandle* const handle = device->CreateTarget(&created, size, size, 0x16, 1, -1, 0);
+    target.a = handle->a;
+    target.b = handle->b;
+    device->SetTargetName(handle->a, handle->b, "CubemapCapture");
+    TargetInfo* const surface = device->GetTargetInfo(target.a, target.b);
+    rw::graphics::Raster* const raster = (rw::graphics::Raster*)SP_CreateRaster(size, size, 1, 2, 0x4b);
 
-    float farClip = radius * 2.0f;
-    float half = radius * 0.5f;
+    const float halfSize = radius * 0.5f;
+    const float farClip = radius * 2.0f;
+    const float distance = radius * 2.0f;
+    int face = 0;
+    SP::cViewer** camera = cameras;
+    for (int i = 0; i < 6; ++i, ++face, ++camera) {
+        (*camera)->SetFarClip(farClip);
 
-    for (int face = 0; face < 6; face++) {
-        SP::cViewer* cam = cameras[face];
-        ((SP::cViewer*)cam)->SetFarClip(farClip);
-
-        Vector3 d;
+        Vec3 direction;
         switch (face) {
-        case 0: d = V3(1.0f, 0.0f, 0.0f); break;
-        case 1: d = V3(-1.0f, 0.0f, 0.0f); break;
-        case 2: d = V3(0.0f, 0.0f, -1.0f); break;
-        case 3: d = V3(0.0f, 0.0f, 1.0f); break;
-        case 4: d = V3(0.0f, 1.0f, 0.0f); break;
-        case 5: d = V3(0.0f, -1.0f, 0.0f); break;
+        case 0: direction = Vec3(1.0f, 0.0f, 0.0f); break;
+        case 1: direction = Vec3(-1.0f, 0.0f, 0.0f); break;
+        case 2: direction = Vec3(0.0f, 0.0f, -1.0f); break;
+        case 3: direction = Vec3(0.0f, 0.0f, 1.0f); break;
+        case 4: direction = Vec3(0.0f, 1.0f, 0.0f); break;
+        case 5: direction = Vec3(0.0f, -1.0f, 0.0f); break;
         }
 
-        Vector3 fwd = NormalizeSafe(d);
+        const Vec3 forward = Normalize(direction);
 
-        // side vector: d x X for the +-Z faces, d x Y for the others
-        Vector3 side;
-        if (d.x == 0.0f && ((d.y == 0.0f && d.z == 1.0f) || (d.y == 0.0f && d.z == -1.0f)))
-            side = NormalizeSafe(Cross(d, V3(1.0f, 0.0f, 0.0f)));
+        // across the view direction: from the y axis, or from x for the two faces that look along z
+        Vec3 side;
+        if (!IsDirection(direction, Vec3(0.0f, 0.0f, 1.0f)) && !IsDirection(direction, Vec3(0.0f, 0.0f, -1.0f)))
+            side = Normalize(Cross(direction, Vec3(0.0f, 1.0f, 0.0f)));
         else
-            side = NormalizeSafe(Cross(d, V3(0.0f, 1.0f, 0.0f)));
-
-        // degenerate (looking along the up axis): fall back to a fixed side vector
-        if (sqrtf(side.x * side.x + side.y * side.y + side.z * side.z) < 1e-06f) {
-            if (d.x == 0.0f && d.y == 1.0f && d.z == 0.0f)
-                side = V3(0.0f, 0.0f, -1.0f);
+            side = Normalize(Cross(direction, Vec3(1.0f, 0.0f, 0.0f)));
+        if (Length(side) < 1e-06f) {
+            if (IsDirection(direction, Vec3(0.0f, 1.0f, 0.0f)))
+                side = Vec3(0.0f, 0.0f, -1.0f);
             else
-                side = V3(0.0f, 0.0f, 1.0f);
+                side = Vec3(0.0f, 0.0f, 1.0f);
         }
 
-        Vector3 up = NormalizeSafe(Cross(side, fwd));
-        if ((d.x == 0.0f && d.y == -1.0f && d.z == 0.0f) || (d.x == 1.0f && d.y == 0.0f && d.z == 0.0f))
-            up = Neg(up);
-
-        Vector3 right = Neg(NormalizeSafe(Cross(up, fwd)));
+        Vec3 up;
+        if (!SameDirection(direction, Vec3(0.0f, -1.0f, 0.0f)) && !SameDirection(direction, Vec3(1.0f, 0.0f, 0.0f)))
+            up = Normalize(Cross(side, forward));
+        else {
+            Vec3 opposite = Normalize(Cross(side, forward));
+            opposite.x = -opposite.x;
+            opposite.y = -opposite.y;
+            opposite.z = -opposite.z;
+            up = opposite;
+        }
+        Vec3 right = -NormalizeCopy(Cross(up, forward));
         if (flip)
-            right = Neg(right);
+            Negate(right);
 
-        Xform xf;
-        Vector3 negUp = Neg(up);
-        Vector3 negFwd = Neg(fwd);
-        xf.m[0][0] = negUp.x;   xf.m[0][1] = negUp.y;   xf.m[0][2] = negUp.z;
-        xf.m[1][0] = right.x;   xf.m[1][1] = right.y;   xf.m[1][2] = right.z;
-        xf.m[2][0] = negFwd.x;  xf.m[2][1] = negFwd.y;  xf.m[2][2] = negFwd.z;
-        xf.m[3][0] = px + d.x * farClip;
-        xf.m[3][1] = py + d.y * farClip;
-        xf.m[3][2] = pz + d.z * farClip;
+        Vec3 position(center);
+        position += direction * distance;
+        const Vec3 down = -up;
+        const Vec3 back = -forward;
+        const CameraMatrix transform(down, right, back, position);
+        SP::cViewer* const viewer = (*camera);
+        viewer->SetCameraToWorldFromBasis((float*)&transform);
+        viewer->SetDepthRaster(raster);
+        viewer->SetViewport(0, 0, surface->width, surface->height);
+        viewer->SetViewWindow(halfSize, halfSize);
+        const float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        viewer->SetClearColor(*(const cSPColorRGBA*)clear);
+        viewer->SetRenderType(p10, 0);
+        viewer->Clear(7);
 
-        ((SP::cViewer*)cam)->SetCameraToWorldFromBasis((float*)&xf);
-        ((SP::cViewer*)cam)->SetDepthRaster((rw::graphics::Raster*)raster);
-        cam->SetViewport(0, 0, surface->w, surface->h);
-        ((SP::cViewer*)cam)->SetViewWindow(half, half);
-        float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        ((SP::cViewer*)cam)->SetClearColor((*(cSPColorRGBA const*)(clear)));
-        ((SP::cViewer*)cam)->SetRenderType(p10, 0);
-        ((SP::cViewer*)cam)->Clear(7);
+        Ref<cBehaviorMessage> message(new("Graphics", 0, 0, 0, 0) cCaptureMessage);
+        message->Set(0, face);
+        message->Set(1, target.b);
+        message->Set(2, target.a);
+        message->Set(3, p9);
+        message->Set(4, self);
+        message->Set(5, p11);
+        message->Set(6, (uint32_t)raster);
 
-        Ref<cCaptureMessage> msg(new("Graphics", 0, 0, 0, 0) cCaptureMessage);
-        msg->mFace = face;
-        msg->mHandleId = target.id;
-        msg->mHandlePtr = target.p;
-        msg->mParamA = p9;
-        msg->mSelf = self;
-        msg->mParamC = p11;
-        msg->mRaster = raster;
-
-        Ref<cVertexLayout> layout(new("Graphics", 0, 0, 0, 0) cVertexLayout);
-        Ref<cRenderStateA> stateA(new("Graphics", 0, 0, 0, 0) cRenderStateA);
-        Ref<cRenderStateB> stateB(new("Graphics", 0, 0, 0, 0) cRenderStateB);
+        Ref<cVertexLayout> lowLayout(new("Graphics", 0, 0, 0, 0) cVertexLayout);
+        Ref<cVertexLayout> middleLayout(new("Graphics", 0, 0, 0, 0) cVertexLayout);
+        Ref<cVertexLayout> highLayout(new("Graphics", 0, 0, 0, 0) cVertexLayout);
         Ref<cPipeline> pipeline(new("Graphics", 0, 0, 0, 0) cPipeline);
 
-        int count = service->GetAttrCount();
+        const int count = service->GetEntryCount();
         for (int i = 0; i < count; i++) {
-            Attr* attr = service->GetAttr(i);
-            uint32_t type = attr->type;
-            if (!SkipAttrType(type) && type <= 0x1a)
-                layout->AddElement(attr->a, type, attr->c);
+            RenderQueueEntry* const entry = service->GetEntry(i);
+            const unsigned kind = entry->kind;
+            if (!SkipAttrType(kind)) {
+                if (kind < 8) {
+                    const unsigned a = entry->a;
+                    lowLayout->AddElement(a, kind, entry->c);
+                } else if (kind == 8) {
+                    const unsigned a = entry->a;
+                    middleLayout->AddElement(a, kind, entry->c);
+                } else if (kind <= 0x1a) {
+                    const unsigned a = entry->a;
+                    highLayout->AddElement(a, kind, entry->c);
+                }
+            }
         }
 
-        pipeline->Init(&target, layout.get(), stateA.get(), stateB.get(), 0, 1, 0, 0, 0, 2, 0);
-        msg->mPipeline = pipeline.get();
+        pipeline->Init((Handle*)&target, lowLayout.get(), middleLayout.get(), highLayout.get(), 0, 1, 0, 0, 0, 2, 0);
+        message->Set(7, (uint32_t)pipeline.get());
 
-        SubmitReq req;
-        req.one = 1;
-        req.z4 = 0;
-        req.z8 = 0;
-        req.zc = 0;
-        req.z10 = 0;
-        req.msgType = 0x1c9127b;
-        req.msg = msg.get();
-        req.camera = cam;
-        req.z20 = 0;
-        req.z24 = 0;
-        req.z28 = 0;
-        service->Submit(pipeline.get(), 0, &req);
+        SubmitReq request;
+        request.one = 1;
+        request.z4 = 0;
+        request.zc = 0;
+        request.z10 = 0;
+        request.z20 = 0;
+        request.z24 = 0;
+        request.z28 = 0;
+        request.z8 = 0;
+        request.msg = message.get();
+        request.msgType = 0x1c9127b;
+        request.camera = (*camera);
+        service->Submit((CaptureCommand*)pipeline.get(), 0, (QueueItem*)&request);
     }
 }
 
@@ -521,161 +519,138 @@ Matrix44& Matrix44Multiply(Matrix44& out, const Matrix44& lhs, const Matrix44& r
 }
 
 #pragma intrinsic(memcpy)
+struct cMessage1 : cMessageSlots<1>, cMessageBase { virtual ~cMessage1(); };      // 0x18 bytes
+struct cMessage4 : cMessageSlots<4>, cMessageBase { virtual ~cMessage4(); };      // 0x30 bytes
+static __forceinline bool SkipCubeMapKind(unsigned kind) { return kind == 0x11 || kind == 0x22 || kind == 0x1a || kind == 0x1f || kind == 0x23 || kind == 0x1e; }
 // @ 0x006e4210
+// Draws the surroundings of a point into the six faces of a cube map, turned by a rotation.
 void SP::CaptureCubeMap(int* pOut, float* pPosition, float* pRotation, unsigned short size, int arg5, int arg6, bool flip, int arg8)
 {
-    IRenderQueue* pQueue = (IRenderQueue*)Renderer_0067dd50();
-    IGraphicsDevice* pDevice = (IGraphicsDevice*)GraphicsSystem_0067dda0();
+    IRenderQueue* const service = (IRenderQueue*)Renderer_0067dd50();
+    IGraphicsDevice* const device = (IGraphicsDevice*)GraphicsSystem_0067dda0();
 
-    unsigned hB = (unsigned)-1;
-    unsigned hA = (unsigned)-1;
-    TargetHandle tmpHandle;
-    TargetHandle* ph = pDevice->CreateTarget(&tmpHandle, size, size, 0x16, 1, -1, 0);
-    hA = ph->a;
-    hB = ph->b;
-    pDevice->SetTargetName(ph->a, ph->b, "CubemapCapture");
-    TargetInfo* pInfo = pDevice->GetTargetInfo(hA, hB);
-    TargetHandle handle;
-    handle.a = hA;
-    handle.b = hB;
-
-    for (int face = 0; face < 6; face++) {
-        float a, b, c;                                // face direction
+    TargetHandle target;
+    target.a = (unsigned)-1;
+    target.b = (unsigned)-1;
+    TargetHandle created;
+    const TargetHandle* const handle = device->CreateTarget(&created, size, size, 0x16, 1, -1, 0);
+    target.a = handle->a;
+    target.b = handle->b;
+    device->SetTargetName(handle->a, handle->b, "CubemapCapture");
+    TargetInfo* const surface = device->GetTargetInfo(target.a, target.b);
+    int face = 0;
+    int* camera = pOut;
+    for (int i = 0; i < 6; ++i, ++face, ++camera) {
+        Vec3 direction;
         switch (face) {
-        case 0: a = 1.0f;  b = 0.0f;  c = 0.0f;  break;
-        case 1: a = -1.0f; b = 0.0f;  c = 0.0f;  break;
-        case 2: a = 0.0f;  b = 0.0f;  c = 1.0f;  break;
-        case 3: a = 0.0f;  b = 0.0f;  c = -1.0f; break;
-        case 4: a = 0.0f;  b = 1.0f;  c = 0.0f;  break;
-        case 5: a = 0.0f;  b = -1.0f; c = 0.0f;  break;
+        case 0: direction = Vec3(1.0f, 0.0f, 0.0f); break;
+        case 1: direction = Vec3(-1.0f, 0.0f, 0.0f); break;
+        case 2: direction = Vec3(0.0f, 0.0f, 1.0f); break;
+        case 3: direction = Vec3(0.0f, 0.0f, -1.0f); break;
+        case 4: direction = Vec3(0.0f, 1.0f, 0.0f); break;
+        case 5: direction = Vec3(0.0f, -1.0f, 0.0f); break;
         }
 
-        // normalized face direction F
-        float s = 1.0f / sqrtf(((c * c + b * b) + a * a) + 1e-08f);
-        float Fx = s * a;
-        float Fy = s * b;
-        float Fz = s * c;
-
-        // U = normalize(dir x ref)
-        float ux, uy, uz;
-        if (a == 0.0f && ((b == 0.0f && c == 1.0f) || (b == 0.0f && c == -1.0f))) {
-            float t0 = b * 0.0f - c * 0.0f;
-            float t1 = c - a * 0.0f;
-            float t2 = a * 0.0f - b;
-            float k = 1.0f / sqrtf(((t0 * t0 + t1 * t1) + t2 * t2) + 1e-08f);
-            ux = k * t0; uy = k * t1; uz = k * t2;
-        } else {
-            float t0 = b * 0.0f - c;
-            float t1 = c * 0.0f - a * 0.0f;
-            float t2 = a - b * 0.0f;
-            float k = 1.0f / sqrtf(((t0 * t0 + t1 * t1) + t2 * t2) + 1e-08f);
-            ux = k * t0; uy = k * t1; uz = k * t2;
+        const Vec3 forward = Normalize(direction);
+        Vec3 side;
+        if (!IsDirection(direction, Vec3(0.0f, 0.0f, 1.0f)) && !IsDirection(direction, Vec3(0.0f, 0.0f, -1.0f)))
+            side = Normalize(Cross(direction, Vec3(0.0f, 1.0f, 0.0f)));
+        else
+            side = Normalize(Cross(direction, Vec3(1.0f, 0.0f, 0.0f)));
+        if (Length(side) < 1e-06f) {
+            if (IsDirection(direction, Vec3(0.0f, 1.0f, 0.0f)))
+                side = Vec3(0.0f, 0.0f, -1.0f);
+            else
+                side = Vec3(0.0f, 0.0f, 1.0f);
         }
-        if (sqrtf((uy * uy + uz * uz) + ux * ux) < 1e-06f) {
-            if (a == 0.0f && b == 1.0f && c == 0.0f) {
-                ux = 0.0f; uy = 0.0f; uz = -1.0f;
-            } else {
-                ux = 0.0f; uy = 0.0f; uz = 1.0f;
-            }
+        Vec3 up;
+        if (!IsDirection(direction, Vec3(0.0f, -1.0f, 0.0f)) && !IsDirection(direction, Vec3(1.0f, 0.0f, 0.0f)))
+            up = Normalize(Cross(side, forward));
+        else {
+            const Vec3 opposite = Normalize(Cross(side, forward));
+            up.x = -opposite.x;
+            up.y = -opposite.y;
+            up.z = -opposite.z;
         }
-
-        // W = normalize(U x F) (negated for the Y-axis-parallel faces)
-        float wx, wy, wz;
-        {
-            float t0 = Fz * uy - Fy * uz;
-            float t1 = Fx * uz - ux * Fz;
-            float t2 = ux * Fy - Fx * uy;
-            float k = 1.0f / sqrtf(((t0 * t0 + t1 * t1) + t2 * t2) + 1e-08f);
-            wx = k * t0; wy = k * t1; wz = k * t2;
-            if ((a == 0.0f && b == -1.0f && c == 0.0f) || (a == 1.0f && b == 0.0f && c == 0.0f)) {
-                wx = -wx; wy = -wy; wz = -wz;
-            }
+        Vec3 right = -Normalize(Cross(up, forward));
+        if (flip) {
+            right.x = -right.x;
+            right.y = -right.y;
+            right.z = -right.z;
         }
+        const Vec3 down = -up;
+        const Vec3 back = -forward;
+        CameraMatrix transform(down, right, back, Vec3(pPosition[0], pPosition[1], pPosition[2]));
+        // the rotation as three rows, no translation; the product is written back into it
+        const float y = pRotation[1];
+        const float x = pRotation[0];
+        const float z = pRotation[2];
+        const float w = pRotation[3];
+        const float yy = y * y;
+        const float zz = z * z;
+        const float xy = x * y;
+        const float xz = x * z;
+        const float zy = y * z;
+        const float wx = x * w;
+        const float wy = y * w;
+        const float wz = z * w;
+        const float xx = x * x;
+        float basis[16];
+        basis[0] = 1.0f - 2.0f * (yy + zz);
+        basis[1] = 2.0f * (xy + wz);
+        basis[2] = 2.0f * (xz - wy);
+        basis[3] = 2.0f * (xy - wz);
+        basis[4] = 1.0f - 2.0f * (xx + zz);
+        basis[5] = 2.0f * (zy + wx);
+        basis[6] = 2.0f * (xz + wy);
+        basis[7] = 2.0f * (zy - wx);
+        basis[8] = 1.0f - 2.0f * (xx + yy);
+        basis[9] = 0.0f;
+        basis[10] = 0.0f;
+        basis[11] = 0.0f;
+        Matrix44 rotated;
+        Matrix44& result = Matrix44Multiply(*(Matrix44*)&basis, *(Matrix44*)&transform, *(Matrix44*)((::cViewer*)&rotated)->UpdateTransforms((float*)&basis));
+        *(Matrix44*)&transform = result;
+        SP::cViewer* const viewer = (SP::cViewer*)*camera;
+        viewer->SetCameraToWorldFromBasis((float*)&transform);
+        viewer->SetViewport(0, 0, surface->width, surface->height);
+        const float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        viewer->SetClearColor(*(const cSPColorRGBA*)clear);
 
-        // V = normalize(W x F), up = -V (or +V when flipping)
-        float upx, upy, upz;
-        {
-            float t0 = Fz * wy - Fy * wz;
-            float t1 = Fx * wz - wx * Fz;
-            float t2 = wx * Fy - Fx * wy;
-            float k = 1.0f / sqrtf(((t0 * t0 + t1 * t1) + t2 * t2) + 1e-08f);
-            upx = -(k * t0); upy = -(k * t1); upz = -(k * t2);
-            if (flip) {
-                upx = -upx; upy = -upy; upz = -upz;
-            }
-        }
-
-        float M[16];                                  // view matrix; the w column is left unset
-        M[0] = -wx;  M[1] = -wy;  M[2] = -wz;
-        M[4] = upx;  M[5] = upy;  M[6] = upz;
-        M[8] = -Fx;  M[9] = -Fy;  M[10] = -Fz;
-        M[12] = pPosition[0];
-        M[13] = pPosition[1];
-        M[14] = pPosition[2];
-
-        // rotation matrix from the quaternion (x, y, z, w)
-        float qx = pRotation[0], qy = pRotation[1], qz = pRotation[2], qw = pRotation[3];
-        float yy = qy * qy, zz = qz * qz, xy = qy * qx, xz = qz * qx, zy = qz * qy;
-        float wx_ = qw * qx, wy_ = qw * qy, wz_ = qw * qz, xx = qx * qx;
-        float R[16];
-        R[0] = 1.0f - (yy + zz) * 2.0f;
-        R[1] = (xy + wz_) * 2.0f;
-        R[2] = (xz - wy_) * 2.0f;
-        R[3] = (xy - wz_) * 2.0f;
-        R[4] = 1.0f - (xx + zz) * 2.0f;
-        R[5] = (zy + wx_) * 2.0f;
-        R[6] = (xz + wy_) * 2.0f;
-        R[7] = (zy - wx_) * 2.0f;
-        R[8] = 1.0f - (xx + yy) * 2.0f;
-        R[9] = 0.0f; R[10] = 0.0f; R[11] = 0.0f;
-
-        cViewer_s006e_4210 viewer;
-        float* pX = viewer.UpdateTransforms(R);
-        float* pM = (float*)&Matrix44Multiply(*(Matrix44*)R, *(Matrix44*)M, *(Matrix44*)pX);
-        memcpy(M, pM, 64);
-
-        SP::cViewer* pTarget = (SP::cViewer*)pOut[face];   // pOut[i]
-        pTarget->SetCameraToWorldFromBasis(M);
-        pTarget->SetViewport(0, 0, (unsigned short)pInfo->width, (unsigned short)pInfo->height);
-        float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        pTarget->SetClearColor(*(const cSPColorRGBA*)clear);
-
-        Ref_s006e_4210<CaptureMsgA> msgA(new("Graphics", 0, 0, 0, 0) CaptureMsgA);
-        msgA->mTarget = (unsigned)pOut[face];
-
-        Ref_s006e_4210<CaptureMsgB> msgB(new("Graphics", 0, 0, 0, 0) CaptureMsgB);
-        msgB->mFace = face;
-        msgB->mHandleB = hB;
-        msgB->mHandleA = hA;
-
-        Ref_s006e_4210<BObjFns> fx(new("Graphics", 0, 0, 0, 0) BObjFns);
+        Ref<cMessage1> viewMessage(new("Graphics", 0, 0, 0, 0) cMessage1);
+        viewMessage->Set(0, *camera);
+        Ref<cMessage4> message(new("Graphics", 0, 0, 0, 0) cMessage4);
+        message->Set(0, face);
+        message->Set(1, target.b);
+        message->Set(2, target.a);
+        Ref<cVertexLayout> layout(new("Graphics", 0, 0, 0, 0) cVertexLayout);
         SP::EffectsManager()->DoUpdate(0.0f, 0.0f);
-
-        int n = pQueue->GetEntryCount();
-        for (int k = 0; k < n; k++) {
-            RenderQueueEntry* e = pQueue->GetEntry(k);
-            unsigned kind = e->kind;
-            if (kind != 0x11 && kind != 0x22 && kind != 0x1a &&
-                kind != 0x1f && kind != 0x23 && kind != 0x1e) {
-                fx.p->SetLayer((RefCountedAt8_s760ea0*)e->a, kind, e->c);
+        const int count = service->GetEntryCount();
+        for (int j = 0; j < count; j++) {
+            RenderQueueEntry* const entry = service->GetEntry(j);
+            const unsigned kind = entry->kind;
+            if (!SkipCubeMapKind(kind))
+            {
+                const unsigned a = entry->a;
+                layout->AddElement(a, kind, entry->c);
             }
         }
-
-        Ref_s006e_4210<CaptureCommand> cmd(new("Graphics", 0, 0, 0, 0) CaptureCommand);
-        cmd.p->Init(face, pOut[face], &handle, fx.p, arg8);
-        msgB->mCommand = cmd.p;
-
-        QueueItem item;
-        item.mZero4 = 0;
-        item.mZero20 = 0; item.mZero24 = 0; item.mZero28 = 0;
-        item.mFlag = 0;
-        item.mTarget = (unsigned)pOut[face];
-        item.mKind = 1;
-        item.mTypeId = 0x12d74a2;
-        item.mMsgA = msgA.p;
-        item.mId2 = 0x1c91276;
-        item.mMsgB = msgB.p;
-        pQueue->Submit(cmd.p, 0, &item);
+        Ref<CaptureCommand> command(new("Graphics", 0, 0, 0, 0) CaptureCommand);
+        command->Init(face, *camera, &target, (BObjFns*)layout.get(), arg8);
+        message->Set(3, (uint32_t)command.get());
+        QueueItem request;
+        request.mKind = 1;
+        request.mZero4 = 0;
+        request.mZero20 = 0;
+        request.mZero24 = 0;
+        request.mZero28 = 0;
+        request.mFlag = 0;
+        request.mTypeId = 0x12d74a2;
+        request.mMsgA = viewMessage.get();
+        request.mMsgB = message.get();
+        request.mId2 = 0x1c91276;
+        request.mTarget = *camera;
+        service->Submit(command.get(), 0, &request);
     }
 }
 #pragma function(memcpy)

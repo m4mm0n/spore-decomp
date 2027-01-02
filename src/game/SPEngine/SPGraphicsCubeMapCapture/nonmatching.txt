@@ -1,3 +1,3 @@
 # va  diff-bytes  reason
-006e3100 2808 complete (six-face camera setup, message/pipeline build and submit); /O2 scheduling and x87/SSE mix of the vector math not reproduced
-006e4210  3483  complete SSE2 source (all paths/calls, refcounted msgs as Ref<T>); inlined vector math scheduling and EH state layout not byte-exactdifftest UNSUPPORTED: 0/400 inputs valid (the render-queue/device singleton getters return null image globals, so the original faults at once); flags: /O2 /MD /Gy /EHsc /TP /arch:SSE2
+006e3100 2857 three vertex layouts by element kind, two-base message with a slot array, 16-byte aligned camera matrix, separate pass counter: 3,684 of 3,696 bytes; left: the negated up vector costs one extra 16-byte temporary, the last normalise divides on the x87 unit, and the registers that follow
+006e4210 2561 rewritten on the vector helpers it shares with 0x006e3100, messages as slot arrays, flags /arch:SSE /fp:fast /GS-: size 3,976 of 3,988; left: order of the quaternion products next to the camera matrix stores, and one 16-byte temporary for the right vector
